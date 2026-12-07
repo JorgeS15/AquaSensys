@@ -214,4 +214,11 @@ Running several units? Give each one its own **Device ID** under
 
 ## License
 
-[MIT](LICENSE)
+AquaSensys is free for personal, hobby, educational and other noncommercial
+use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Selling it, or
+using it in a commercial product or service, needs a commercial license:
+[open an issue](https://github.com/JorgeS15/AquaSensys/issues) to ask.
+
+Versions up to 3.6.8 were released under the MIT License and remain so.
+Third-party components keep their own licenses: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

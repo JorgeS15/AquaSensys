@@ -33,7 +33,7 @@ const char* DEVICE_NAME  = deviceNameBuf;
 const char* DEVICE_ID    = deviceIdBuf;
 const char* DEVICE_MODEL = deviceModelBuf;
 const char* DEVICE_MANUFACTURER = "JorgeS15";
-const char* DEVICE_VERSION = "3.6.9"; //License changes from MIT to PolyForm Noncommercial 1.0.0 (no code change)
+const char* DEVICE_VERSION = "3.6.10"; //Firmware download uses the same code as the web UI download (HTTPUpdate failed: "read Timeout"); update steps logged to /update.log
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);

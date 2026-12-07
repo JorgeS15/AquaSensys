@@ -9,6 +9,22 @@ card (`sd-assets.zip`, uploaded through `/upload`). Entries marked **[web UI]**
 only reach a device once the new `sd-assets.zip` is uploaded. From 3.6.0 on, an
 automatic update installs both.
 
+## 3.6.10 — 2026-12-07
+- Fixes the automatic update still failing on 3.6.8 – 3.6.9 with "Firmware
+  download failed: HTTP error: read Timeout", on both attempts. The firmware
+  was fetched through the ESP32 core's `HTTPUpdate`; it now comes through the
+  same download as `sd-assets.zip`, which kept working from the same GitHub
+  hosts in the same attempt. The SHA-256 is still checked before the new
+  firmware is made the one to start.
+- Every step of a check, download or install is logged, with the free memory,
+  to `/update.log` on the SD card, at `http://<unit>/update.log`. The log
+  survives a restart and says whether the last one (a loop watchdog restart,
+  a crash) happened in the middle of an update.
+- **A unit on 3.6.8 or 3.6.9 must get this version by hand once**: its own
+  firmware does the download, so its automatic update still fails. Upload
+  `aquasensys-firmware-*.bin` through the firmware update page; the web UI
+  follows by itself (3.6.2 and later).
+
 ## 3.6.9 — 2026-12-07
 - The license changes from MIT to the
   [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, hobby,

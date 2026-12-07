@@ -37,7 +37,7 @@ const char* DEVICE_NAME  = deviceNameBuf;
 const char* DEVICE_ID    = deviceIdBuf;
 const char* DEVICE_MODEL = deviceModelBuf;
 const char* DEVICE_MANUFACTURER = "JorgeS15";
-const char* DEVICE_VERSION = "3.6.19"; //Flow maths in flow_math.h for the automatic tests; no change in behaviour
+const char* DEVICE_VERSION = "3.6.20"; //Flow maths in flow_math.h for the automatic tests; no change in behaviour
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);

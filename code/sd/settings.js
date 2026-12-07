@@ -356,7 +356,7 @@ async function exportCsv() {
   status.textContent = i18n('exportDone').replace('{n}', body.length).replace('{days}', found);
 }
 
-// Events, readings from before the clock was set, and the pre-3.6.10 log
+// Events, readings from before the clock was set, and the pre-3.6.11 log
 function listOtherLogs() {
   fetch('/api/logs')
     .then(r => r.ok ? r.json() : Promise.reject(r.status))

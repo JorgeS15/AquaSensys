@@ -9,14 +9,14 @@ card (`sd-assets.zip`, uploaded through `/upload`). Entries marked **[web UI]**
 only reach a device once the new `sd-assets.zip` is uploaded. From 3.6.0 on, an
 automatic update installs both.
 
-## 3.6.19 — 2026-11-25
+## 3.6.20 — 2026-11-25
 - The flow maths moved to `flow_math.h`, so automatic tests can check it. No
   change in behaviour.
 - CI runs automatic tests on every build, before compiling: leak detection,
   short-cycling, fault causes and the flow maths (`tests/host/`). A failing
   test fails the build.
 
-## 3.6.18 — 2026-11-25
+## 3.6.19 — 2026-11-25
 - The fault limits can be changed: the pressure fault (`fault_min_pressure`,
   `fault_max_pressure`, default 1 and 5 bar, fixed until now), the dry-run
   delay (`dry_run_seconds`, default 10 s, fixed until now), and the
@@ -25,7 +25,7 @@ automatic update installs both.
 - **[web UI]** Settings has a Fault limits card. It refuses pressure limits
   inside the pump's start/stop band, which would trip it on every start.
 
-## 3.6.17 — 2026-11-25
+## 3.6.18 — 2026-11-25
 - **[web UI]** Settings → *Logs and backup*: download the readings of any
   days as one CSV, the events log and older logs; download a backup of the
   settings and restore it, here or on a new unit (keeping that unit's name,
@@ -35,7 +35,7 @@ automatic update installs both.
 - **[web UI]** Date and time fields in Settings get the same style as the
   others.
 
-## 3.6.16 — 2026-11-25
+## 3.6.17 — 2026-11-25
 - **[web UI]** History charts on the dashboard: pressure, flow, water
   temperature and, on a Controller, the phase currents, over the last 24 hours
   or 7 days, from the logs on the SD card. Hover (or touch) shows the values
@@ -43,7 +43,7 @@ automatic update installs both.
 - Logs are now one file a day, `/logs/YYYY/YYYY-MM-DD.csv` (about 25 KB), so
   the charts load only the days they show.
 
-## 3.6.15 — 2026-11-25
+## 3.6.16 — 2026-11-25
 - Optional password for actions (`admin_password`, user `admin`). With it
   set, every change through the web UI or the API (settings, pump, restart,
   factory reset, calibration, updates, uploads) asks for it; readings stay
@@ -53,7 +53,7 @@ automatic update installs both.
 - **[web UI]** Settings has a Password card, and says when an action needs
   the password.
 
-## 3.6.14 — 2026-11-25
+## 3.6.15 — 2026-11-25
 - Pump short-cycling alarm (Controller). The automatic starts in the last hour
   are counted; above 20 (configurable, `short_cycle_max_starts`) the
   **Short Cycling** alarm is raised, as a warning by default or, with
@@ -62,7 +62,7 @@ automatic update installs both.
 - **[web UI]** The dashboard shows the starts in the last hour, and
   *System status* shows warnings in amber. Settings has a Pump starts card.
 
-## 3.6.13 — 2026-11-25
+## 3.6.14 — 2026-11-25
 - The firmware is split into FreeRTOS tasks: control and protections (every
   20 ms, highest priority), the status LED (every 10 ms), the sensors (every
   second) and the network and logging (the main loop). The protections no
@@ -76,7 +76,7 @@ automatic update installs both.
   after the check read the clock looked 49 days old.
 - Log writes and fault flags are safe from several tasks at once.
 
-## 3.6.12 — 2026-11-25
+## 3.6.13 — 2026-11-25
 - Home Assistant gets one alarm per fault cause: **Pressure Out of Range**,
   and on a Controller **Dry Run**, **Overcurrent** and **Phase Imbalance**.
   **System Error** stays as the summary. Each cause is recorded in
@@ -84,7 +84,7 @@ automatic update installs both.
 - **[web UI]** *System status* on the dashboard names the cause instead of
   just "Error".
 
-## 3.6.11 — 2026-11-25
+## 3.6.12 — 2026-11-25
 - Leak alarm. It goes off when the water hasn't stopped for an hour (a
   dripping tap, a running cistern or a burst pipe never let it stop), or,
   optionally, when water runs for 5 minutes during quiet hours (01:00–06:00 by
@@ -96,7 +96,7 @@ automatic update installs both.
 - **[web UI]** The flow card shows the leak alarm, and a warning when the
   water has been running for 10 minutes. Settings has a Leak alarm card.
 
-## 3.6.10 — 2026-11-25
+## 3.6.11 — 2026-11-25
 - Real time: the unit sets its clock over NTP. The time zone (default
   Portugal, with summer time) and the time server (a name or an IP address,
   e.g. the router's; default `pool.ntp.org`) are in Settings → System
@@ -111,7 +111,7 @@ automatic update installs both.
 - `/api/device` reports the unit's time (`time`, `time_synced`).
 - **[web UI]** Settings has the time zone and the time server.
 
-## 3.6.9 — 2026-11-23
+## 3.6.10 — 2026-11-23
 - Counts the total water through the flow sensor. Home Assistant gets a
   **Water Total** sensor in litres (`water`, `total_increasing`), which the
   Energy dashboard lists under **Water consumption**, with daily, weekly and

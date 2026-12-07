@@ -426,7 +426,7 @@ void webRoutes() {
     });
 
     // The log files outside the daily ones: events, readings logged before the
-    // time was known, and the pre-3.6.10 /log.csv; plus which years have days
+    // time was known, and the pre-3.6.11 /log.csv; plus which years have days
     server.on("/api/logs", HTTP_GET, [](AsyncWebServerRequest *request) {
         DynamicJsonDocument doc(1024);
         JsonArray files = doc.createNestedArray("files");

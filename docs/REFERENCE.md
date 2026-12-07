@@ -172,7 +172,7 @@ In automatic mode the pump starts at `min_pressure` and stops at `max_pressure`
 | Overcurrent | total current above `max_current` (default 15 A) | **yes** |
 | Phase imbalance | phases differ by more than `max_phase_imbalance` (default 3 A) | **yes** |
 
-All four limits are in Settings → *Fault limits* (from 3.6.18) and apply at
+All four limits are in Settings → *Fault limits* (from 3.6.19) and apply at
 once. The pressure limits must stay outside the start/stop band
 (`fault_min_pressure` below `min_pressure`, `fault_max_pressure` above
 `max_pressure`), or the pump would trip on every start; Settings refuses such
@@ -191,7 +191,7 @@ On boot the motor output is held off from reset, and no fault is judged and no
 control decision is made until the sensors have produced a first real reading.
 
 The firmware runs as separate FreeRTOS tasks, so none of them waits on another
-(from 3.6.13):
+(from 3.6.14):
 
 | Task | Priority | Runs | Does |
 |---|---|---|---|
@@ -367,7 +367,7 @@ the unit's time (`time`, empty until the first sync) and `time_synced`.
 
 Readings are written every `log_interval_minutes` (default 5; `0` turns
 logging off) to `/logs/YYYY/YYYY-MM-DD.csv`, one file a day by local date (a
-month in one file from 3.6.10 to 3.6.15), or to `/logs/unsynced.csv` while
+month in one file from 3.6.11 to 3.6.16), or to `/logs/unsynced.csv` while
 the time is unknown. A day is about 25 KB at the default interval. Columns:
 
 ```
@@ -376,10 +376,10 @@ time,epoch,uptime_s,pressure_in,pressure_out,flow_lpm,water_temp,current_l1,curr
 
 `time` is local (`2026-11-25 14:03:12`, empty when unknown), `epoch` is UTC
 seconds (`0` when unknown), `motor` is `1`/`0`, and an empty `water_temp`
-means no reading. Events (each start, and from 3.6.11 the alarms) go to
+means no reading. Events (each start, and from 3.6.12 the alarms) go to
 `/logs/events.csv` as `time,epoch,uptime_s,event,detail`.
 
-Firmware before 3.6.10 wrote `/log.csv` (uptime only); it is left as it was.
+Firmware before 3.6.11 wrote `/log.csv` (uptime only); it is left as it was.
 
 The dashboard's **History** card draws these files: pressure (both sensors),
 flow, water temperature and, on a Controller, the three phase currents, over

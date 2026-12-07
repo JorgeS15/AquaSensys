@@ -280,6 +280,12 @@ hour per internet connection — far more than any number of units will make.
 `GET /api/update` returns the update state; `POST /api/update/check` and
 `POST /api/update/install` do what they say.
 
+**Update log (v3.6.10 and later).** Each step of a check, a download or an
+install is written, with the uptime and the free memory, to `/update.log` on
+the SD card, served at `http://<unit>/update.log`. At every start it records
+the version and the reset reason and, if the unit restarted in the middle of
+an update, the phase it was in. Over 16 KB it moves to `/update.old.log`.
+
 ### Flash layout and the one-time USB flash
 
 From v3.6.0 the firmware is built for the `min_spiffs` partition scheme: two

@@ -6,13 +6,17 @@
 #include <SD.h>
 #include <NetworkClientSecure.h>
 #include <HTTPClient.h>
-#include <HTTPUpdate.h>
+#include <Update.h>
+#include <functional>
+#include <stdarg.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
+#include <esp_heap_caps.h>
 
 extern const char* DEVICE_VERSION;
 extern bool wifiConnected;
 extern volatile bool rebootRequested;
+extern const char* lastResetReason;   // code.ino, set before updateManagerBegin()
 
 // The root certificates ESP-IDF ships with (the full Mozilla set, stored as
 // subject + public key only), already compiled into the core's mbedTLS library.
@@ -44,8 +48,7 @@ static const uint32_t RETRY_AFTER_FAILURE_MS = 60UL * 60UL * 1000UL;
 // How long to wait for GitHub to answer or send more data. Generous: each
 // download makes two TLS connections (github.com, then the file host it
 // redirects to) and a release's files can be slow to start right after it is
-// published. The core's HTTPUpdate default of 8 s failed in the field with
-// "read Timeout".
+// published.
 static const uint32_t NET_TIMEOUT_MS = 30000;
 // A failed download is tried once more, after this pause
 static const uint32_t RETRY_PAUSE_MS = 3000;
@@ -61,6 +64,8 @@ enum UpdatePhase {
     PHASE_APPLYING_UI,
     PHASE_REBOOTING
 };
+
+static const char* phaseName(UpdatePhase p);
 
 struct ReleaseInfo {
     String version;     // "3.6.1"
@@ -128,10 +133,51 @@ static int compareVersions(const char* a, const char* b) {
     return 0;
 }
 
+// The update log: every step of a check, a download or an install, with the
+// uptime and the free heap (total / largest block), on the serial port and
+// appended to UPDATE_LOG_PATH on the SD card, which the web server serves. It
+// survives a restart, so a failure can be read without a USB cable. Once over
+// UPDATE_LOG_MAX it moves to UPDATE_LOG_OLD and a new one starts.
+static const char* UPDATE_LOG_PATH = "/update.log";
+static const char* UPDATE_LOG_OLD  = "/update.old.log";
+static const size_t UPDATE_LOG_MAX = 16384;
+
+static void updateLog(const char* fmt, ...) {
+    char msg[200];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+
+    char line[260];
+    snprintf(line, sizeof(line), "[%lu s, heap %u/%u] %s", (unsigned long)(millis() / 1000),
+             (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), msg);
+    Serial.printf("[Update] %s\n", line);
+
+    File f = SD.open(UPDATE_LOG_PATH, FILE_APPEND);
+    if (!f) return;
+    if (f.size() > UPDATE_LOG_MAX) {
+        f.close();
+        SD.remove(UPDATE_LOG_OLD);
+        SD.rename(UPDATE_LOG_PATH, UPDATE_LOG_OLD);
+        f = SD.open(UPDATE_LOG_PATH, FILE_APPEND);
+        if (!f) return;
+    }
+    f.println(line);
+    f.close();
+}
+
+// The phase as the last restart found it, kept in RTC memory (survives
+// esp_restart(), not a power cut), so the log can say whether a loop watchdog
+// restart or a crash happened in the middle of an update
+static const uint32_t PHASE_MARK = 0x55504400;   // "UPD", phase in the low byte
+RTC_NOINIT_ATTR static uint32_t phaseAtRestart;
+
 static void setPhase(UpdatePhase p, int pct = -1) {
     phase = p;
     progressPct = pct;
     updateStatePending = true;
+    phaseAtRestart = PHASE_MARK | (uint32_t)p;
 }
 
 static void setProgress(int pct) {
@@ -144,7 +190,7 @@ static void setError(const String& msg) {
     xSemaphoreTake(stateLock, portMAX_DELAY);
     lastError = msg;
     xSemaphoreGive(stateLock);
-    Serial.printf("[Update] %s\n", msg.c_str());
+    updateLog("%s", msg.c_str());
 }
 
 static String userAgent() {
@@ -314,9 +360,9 @@ static void runCheck() {
         haveLatest = true;
         lastError = "";
         xSemaphoreGive(stateLock);
-        Serial.printf("[Update] Latest release %s (%s); running %s%s\n",
-                      info.version.c_str(), info.tag.c_str(), DEVICE_VERSION,
-                      newer ? " — update available" : " — up to date");
+        updateLog("Latest release %s (%s); running %s%s",
+                  info.version.c_str(), info.tag.c_str(), DEVICE_VERSION,
+                  newer ? " — update available" : " — up to date");
     } else {
         setError(err);
     }
@@ -327,37 +373,49 @@ static void runCheck() {
 // Installing
 // ---------------------------------------------------------------------------
 
-// Download `url` to `path` on the SD card, via `<path>.part`, checking the size
-// and SHA-256 the release declared. On failure nothing is left behind.
-static bool downloadToSd(const String& url, const char* path, uint32_t expectedSize,
-                         const String& expectedSha, String& err) {
+// Fetch `url` (following GitHub's redirect to its file host) and hand the body
+// to `sink` as it arrives, after `begin` was told its size. Checks the size and
+// SHA-256 the release declared. The web UI archive and the firmware both come
+// this way: until 3.6.9 the firmware went through the core's HTTPUpdate, which
+// failed in the field with "read Timeout" on every attempt while this same
+// download of sd-assets.zip, from the same hosts, moments earlier, worked.
+using DownloadBegin = std::function<bool(uint32_t size, String& err)>;
+using DownloadSink  = std::function<bool(const uint8_t* data, size_t len, String& err)>;
+
+static bool streamDownload(const char* what, const String& url, uint32_t expectedSize,
+                           const String& expectedSha, DownloadBegin begin, DownloadSink sink,
+                           String& err) {
+    uint32_t t0 = millis();
     NetworkClientSecure client;
     secureClient(client);
 
     HTTPClient http;
-    http.useHTTP10(true);   // a plain byte stream: no chunk markers mixed into the file
+    http.useHTTP10(true);   // a plain byte stream: no chunk markers mixed into the data
     http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);   // GitHub redirects to its file host
     http.setTimeout(NET_TIMEOUT_MS);
     if (!http.begin(client, url)) {
-        err = "Could not start the web UI download";
+        err = String("Could not start the ") + what + " download";
         return false;
     }
     http.setUserAgent(userAgent());
+    updateLog("%s: requesting", what);
     int code = http.GET();
+    updateLog("%s: answer %d after %lu ms", what, code, (unsigned long)(millis() - t0));
     if (code != HTTP_CODE_OK) {
-        err = "Web UI download failed: " + (code < 0 ? HTTPClient::errorToString(code) : "HTTP " + String(code));
+        err = String(what) + " download failed: " +
+              (code < 0 ? "HTTP error: " + HTTPClient::errorToString(code) : "HTTP " + String(code));
         http.end();
         return false;
     }
 
     int declared = http.getSize();   // -1 if the server didn't say
+    if (declared > 0 && expectedSize && (uint32_t)declared != expectedSize) {
+        err = String(what) + " on GitHub is " + declared + " bytes, the release says " + expectedSize;
+        http.end();
+        return false;
+    }
     uint32_t total = declared > 0 ? (uint32_t)declared : expectedSize;
-
-    String part = String(path) + ".part";
-    if (SD.exists(part)) SD.remove(part);
-    File f = SD.open(part, FILE_WRITE);
-    if (!f) {
-        err = "Could not create " + part + " on the SD card";
+    if (!begin(total, err)) {
         http.end();
         return false;
     }
@@ -370,7 +428,7 @@ static bool downloadToSd(const String& url, const char* path, uint32_t expectedS
     uint8_t buf[1024];
     uint32_t got = 0;
     uint32_t lastData = millis();
-    bool writeFailed = false;
+    bool sinkFailed = false;
 
     while (declared < 0 || got < (uint32_t)declared) {
         size_t avail = stream->available();
@@ -381,8 +439,8 @@ static bool downloadToSd(const String& url, const char* path, uint32_t expectedS
         }
         int n = stream->read(buf, avail < sizeof(buf) ? avail : sizeof(buf));
         if (n <= 0) continue;
-        if (f.write(buf, n) != (size_t)n) {
-            writeFailed = true;
+        if (!sink(buf, n, err)) {
+            sinkFailed = true;
             break;
         }
         mbedtls_sha256_update(&sha, buf, n);
@@ -393,23 +451,49 @@ static bool downloadToSd(const String& url, const char* path, uint32_t expectedS
         // data always waiting, the loop would otherwise never let it run
         vTaskDelay(1);
     }
-    f.close();
     http.end();
 
     uint8_t digest[32];
     mbedtls_sha256_finish(&sha, digest);
     mbedtls_sha256_free(&sha);
+    updateLog("%s: %lu of %lu bytes in %lu ms", what, (unsigned long)got, (unsigned long)total,
+              (unsigned long)(millis() - t0));
 
-    if (writeFailed)                                err = "Writing the web UI to the SD card failed";
-    else if (expectedSize && got != expectedSize)   err = "Web UI download incomplete (" + String(got) + " of " + String(expectedSize) + " bytes)";
-    else if (declared > 0 && got != (uint32_t)declared) err = "Web UI download incomplete";
-    else if (expectedSha.length() == 64 && hex(digest, sizeof(digest)) != expectedSha)
-                                                    err = "Web UI download corrupted (SHA-256 mismatch)";
-    if (err.length()) {
+    if (sinkFailed) return false;   // the sink said why
+    if ((expectedSize && got != expectedSize) || (declared > 0 && got != (uint32_t)declared)) {
+        err = String(what) + " download incomplete (" + got + " of " + total + " bytes)";
+        return false;
+    }
+    if (expectedSha.length() == 64 && hex(digest, sizeof(digest)) != expectedSha) {
+        err = String(what) + " download corrupted (SHA-256 mismatch)";
+        return false;
+    }
+    return true;
+}
+
+// Download `url` to `path` on the SD card, via `<path>.part`. On failure
+// nothing is left behind.
+static bool downloadToSd(const String& url, const char* path, uint32_t expectedSize,
+                         const String& expectedSha, String& err) {
+    String part = String(path) + ".part";
+    File f;
+    auto begin = [&](uint32_t, String& e) {
+        if (SD.exists(part)) SD.remove(part);
+        f = SD.open(part, FILE_WRITE);
+        if (!f) e = "Could not create " + part + " on the SD card";
+        return (bool)f;
+    };
+    auto sink = [&](const uint8_t* data, size_t len, String& e) {
+        if (f.write(data, len) == len) return true;
+        e = "Writing the web UI to the SD card failed";
+        return false;
+    };
+    bool ok = streamDownload("Web UI", url, expectedSize, expectedSha, begin, sink, err);
+    if (f) f.close();
+    if (!ok) {
         SD.remove(part);
         return false;
     }
-
     if (SD.exists(path)) SD.remove(path);
     if (!SD.rename(part, path)) {
         SD.remove(part);
@@ -419,37 +503,36 @@ static bool downloadToSd(const String& url, const char* path, uint32_t expectedS
     return true;
 }
 
-// Network trouble is worth a second try; a bad file or a full slot is not
-static bool firmwareErrorIsTransient(int code) {
-    return code < 0                                   // HTTPClient: no answer, read timeout, connection lost
-        || code == HTTP_UE_SERVER_WRONG_HTTP_CODE      // e.g. a 5xx from the file host
-        || code == HTTP_UE_SERVER_NOT_REPORT_SIZE;
+// Download the firmware into the inactive OTA slot. The slot is made the boot
+// one only once the whole image is in and matches the release's SHA-256.
+static bool flashFirmwareOnce(const ReleaseInfo& r, String& err) {
+    auto begin = [&](uint32_t size, String& e) {
+        if (!size) { e = "Firmware size unknown"; return false; }
+        if (Update.begin(size, U_FLASH)) return true;
+        e = String("Could not start writing the firmware: ") + Update.errorString();
+        return false;
+    };
+    auto sink = [&](const uint8_t* data, size_t len, String& e) {
+        if (Update.write((uint8_t*)data, len) == len) return true;
+        e = String("Writing the firmware failed: ") + Update.errorString();
+        return false;
+    };
+    bool ok = streamDownload("Firmware", r.fwUrl, r.fwSize, r.fwSha256, begin, sink, err);
+    if (ok && !Update.end()) {
+        err = String("Firmware not accepted: ") + Update.errorString();
+        ok = false;
+    }
+    if (!ok && Update.isRunning()) Update.abort();
+    return ok;
 }
 
 static bool flashFirmware(const ReleaseInfo& r, String& err) {
-    // Own instance rather than the global httpUpdate, for the longer timeout
-    static HTTPUpdate updater(NET_TIMEOUT_MS);
-    updater.rebootOnUpdate(false);   // the web UI goes in first; we reboot after
-    updater.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-    // Update refuses to switch slots unless the image matches the release's digest
-    updater.setSHA256sum(r.fwSha256.length() == 64 ? r.fwSha256 : String());
-    updater.onProgress([](int done, int total) {
-        if (total > 0) setProgress((int)((int64_t)done * 100 / total));
-    });
-
-    for (int attempt = 1; attempt <= 2; attempt++) {
-        NetworkClientSecure client;
-        secureClient(client);
-        if (updater.update(client, r.fwUrl) == HTTP_UPDATE_OK) return true;
-
-        int code = updater.getLastError();
-        err = "Firmware download failed: " + updater.getLastErrorString();
-        Serial.printf("[Update] %s (attempt %d)\n", err.c_str(), attempt);
-        if (attempt == 2 || !firmwareErrorIsTransient(code)) break;
-        setProgress(0);
-        delay(RETRY_PAUSE_MS);
-    }
-    return false;
+    if (flashFirmwareOnce(r, err)) return true;
+    updateLog("%s; trying once more", err.c_str());
+    err = "";
+    setProgress(0);
+    delay(RETRY_PAUSE_MS);
+    return flashFirmwareOnce(r, err);
 }
 
 static void runInstall() {
@@ -475,7 +558,7 @@ static void runInstall() {
         return;
     }
 
-    Serial.printf("[Update] Installing %s\n", r.tag.c_str());
+    updateLog("Installing %s", r.tag.c_str());
 
     // 1. The web UI archive, to the SD card. Nothing live changes yet.
     bool haveUi = r.uiUrl.length() > 0;
@@ -483,7 +566,7 @@ static void runInstall() {
         setPhase(PHASE_DOWNLOADING_UI, 0);
         bool ok = downloadToSd(r.uiUrl, UI_ZIP_PATH, r.uiSize, r.uiSha256, err);
         if (!ok) {
-            Serial.printf("[Update] %s; trying once more\n", err.c_str());
+            updateLog("%s; trying once more", err.c_str());
             err = "";
             setProgress(0);
             delay(RETRY_PAUSE_MS);
@@ -513,14 +596,14 @@ static void runInstall() {
         String zipErr;
         int files = 0;
         if (applyZipFile(UI_ZIP_PATH, zipErr, files)) {
-            Serial.printf("[Update] Web UI updated, %d file(s)\n", files);
+            updateLog("Web UI updated, %d file(s)", files);
         } else {
-            Serial.printf("[Update] Web UI NOT updated: %s — upload sd-assets.zip through /upload\n", zipErr.c_str());
+            updateLog("Web UI NOT updated: %s — upload sd-assets.zip through /upload", zipErr.c_str());
         }
         SD.remove(UI_ZIP_PATH);
     }
 
-    Serial.printf("[Update] %s installed, rebooting\n", r.tag.c_str());
+    updateLog("%s installed, rebooting", r.tag.c_str());
     setPhase(PHASE_REBOOTING);
     delay(1500);   // let the web UI and Home Assistant see it
     rebootRequested = true;
@@ -550,8 +633,8 @@ static String thisReleaseTag() {
 static void runUiSync() {
     uiSyncLastTry = millis();
     String tag = thisReleaseTag();
-    Serial.printf("[Update] Web UI on the SD card is %s; fetching the one from %s\n",
-                  uiVersion.length() ? uiVersion.c_str() : "unversioned", tag.c_str());
+    updateLog("Web UI on the SD card is %s; fetching the one from %s",
+              uiVersion.length() ? uiVersion.c_str() : "unversioned", tag.c_str());
 
     setPhase(PHASE_DOWNLOADING_UI, 0);
     ReleaseInfo r;
@@ -563,7 +646,7 @@ static void runUiSync() {
 
     if (ok && r.uiUrl.isEmpty()) {
         // Nothing to fetch, and asking again won't change that
-        Serial.printf("[Update] Release %s has no web UI archive\n", tag.c_str());
+        updateLog("Release %s has no web UI archive", tag.c_str());
         uiSyncNeeded = false;
         setPhase(PHASE_IDLE);
         return;
@@ -574,7 +657,7 @@ static void runUiSync() {
         int files = 0;
         ok = applyZipFile(UI_ZIP_PATH, err, files);
         SD.remove(UI_ZIP_PATH);
-        if (ok) Serial.printf("[Update] Web UI replaced with %s's, %d file(s)\n", tag.c_str(), files);
+        if (ok) updateLog("Web UI replaced with %s's, %d file(s)", tag.c_str(), files);
     }
 
     if (ok) {
@@ -587,7 +670,7 @@ static void runUiSync() {
         uiSyncFailed = false;
     } else if (lastFetchCode == 404) {
         // No release for this build (deleted, or built by hand): nothing to retry
-        Serial.printf("[Update] No release %s on GitHub; web UI left as it is\n", tag.c_str());
+        updateLog("No release %s on GitHub; web UI left as it is", tag.c_str());
         uiSyncNeeded = false;
     } else {
         uiSyncFailed = true;
@@ -625,10 +708,10 @@ static void checkImageAtBoot() {
     // The other slot holds a firmware that was started and failed to confirm
     rolledBack = esp_ota_get_last_invalid_partition() != nullptr;
     if (pendingVerify) {
-        Serial.println("[Update] New firmware on trial: confirmed once WiFi has been up for 30 s, "
-                       "rolled back after 10 min without it or on any restart before");
+        updateLog("New firmware on trial: confirmed once WiFi has been up for 30 s, "
+                  "rolled back after 10 min without it or on any restart before");
     } else if (rolledBack) {
-        Serial.println("[Update] The last update did not come up and was rolled back");
+        updateLog("The last update did not come up and was rolled back");
     }
 }
 
@@ -637,11 +720,11 @@ static void serviceImageTrial(uint32_t wifiSince) {
     if (!pendingVerify) return;
     if (wifiSince && millis() - wifiSince >= CONFIRM_AFTER_MS) {
         if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-            Serial.printf("[Update] Firmware %s confirmed\n", DEVICE_VERSION);
+            updateLog("Firmware %s confirmed", DEVICE_VERSION);
         }
         pendingVerify = false;
     } else if (millis() >= ROLLBACK_AFTER_MS) {
-        Serial.println("[Update] No WiFi 10 min after an update: rolling back to the previous firmware");
+        updateLog("No WiFi 10 min after an update: rolling back to the previous firmware");
         delay(100);
         esp_ota_mark_app_invalid_rollback_and_reboot();   // does not return if there is one to go back to
         pendingVerify = false;
@@ -700,14 +783,23 @@ void updateManagerBegin() {
     if (stateLock) return;
     stateLock = xSemaphoreCreateMutex();
 
+    bool phaseKnown = (phaseAtRestart & 0xFFFFFF00) == PHASE_MARK &&
+                      (phaseAtRestart & 0xFF) <= PHASE_REBOOTING;
+    updateLog("Started %s (build %d), reset reason: %s%s%s", DEVICE_VERSION, AQS_BUILD_NUMBER,
+              lastResetReason,
+              phaseKnown && (phaseAtRestart & 0xFF) != PHASE_IDLE ? ", update phase then: " : "",
+              phaseKnown && (phaseAtRestart & 0xFF) != PHASE_IDLE
+                  ? phaseName((UpdatePhase)(phaseAtRestart & 0xFF)) : "");
+    phaseAtRestart = PHASE_MARK | PHASE_IDLE;
+
     checkImageAtBoot();
 
     uiVersion = readUiVersion();
     if (uiVersion == DEVICE_VERSION) {
-        Serial.printf("[Update] Web UI matches the firmware (%s)\n", DEVICE_VERSION);
+        updateLog("Web UI matches the firmware (%s)", DEVICE_VERSION);
     } else if (AQS_BUILD_NUMBER == 0) {
-        Serial.printf("[Update] Web UI is %s, firmware %s; a local build has no release to fetch it from\n",
-                      uiVersion.length() ? uiVersion.c_str() : "unversioned", DEVICE_VERSION);
+        updateLog("Web UI is %s, firmware %s; a local build has no release to fetch it from",
+                  uiVersion.length() ? uiVersion.c_str() : "unversioned", DEVICE_VERSION);
     } else {
         uiSyncNeeded = true;
     }

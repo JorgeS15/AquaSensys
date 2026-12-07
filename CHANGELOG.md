@@ -9,6 +9,15 @@ card (`sd-assets.zip`, uploaded through `/upload`). Entries marked **[web UI]**
 only reach a device once the new `sd-assets.zip` is uploaded. From 3.6.0 on, an
 automatic update installs both.
 
+## 3.6.9 — 2026-12-07
+- The license changes from MIT to the
+  [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, hobby,
+  educational and other noncommercial use; commercial use needs a commercial
+  license from the author. Versions up to 3.6.8 remain under MIT.
+- Third-party components and their licenses are listed in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- No change to the firmware or the web UI.
+
 ## 3.6.8 — 2026-11-23
 - Fixes an automatic update failing with "Firmware download failed: HTTP
   error: read Timeout". The firmware download used the core's default of 8 s

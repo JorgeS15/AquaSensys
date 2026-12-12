@@ -11,6 +11,7 @@
 #include "file_manager.h"
 #include "update_manager.h"
 #include "MCP3208.h"
+#include "selftest.h"
 
 // Globals from code.ino
 extern AsyncWebServer server;
@@ -244,13 +245,16 @@ void webRoutes() {
     setupFileManagerRoutes(server);
 
     // Route for root / web page
+    // Without the web UI on the card (no card, an empty one, a unit just
+    // flashed over USB) / shows the self-test page built into the firmware
     server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (SD.exists("/index.html")) {
             request->send(SD, "/index.html", "text/html");
         } else {
-            request->send(404, "text/plain", "index.html not found on SD card");
+            sendSelfTestPage(request);
         }
     });
+    setupSelfTestRoutes(server);
 
     // Static file routes
     server.on("/app.js", HTTP_GET, [](AsyncWebServerRequest *request) {

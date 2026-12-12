@@ -23,9 +23,9 @@ step with the web UI.
   web UI matching its firmware by itself. Say so whenever a change touches
   `code/sd/`.
 - **CI publishes a release only on push to `main`.** Pull requests are compiled
-  (no release), and the build is kept as a workflow artifact for testing. A PR
-  that changes only docs still produces a release once merged, with the same
-  version and a new build number.
+  (no release), and the build is kept as a workflow artifact for testing. Both
+  run only when `code/` or the build workflow changed: a PR that changes only
+  docs is not compiled and produces no release once merged.
 - **The roadmap is `ROADMAP.md`**, one GitHub issue per item. Update its status
   column when an item is started or done.
 - **One firmware binary runs on every unit.** Anything that must differ between

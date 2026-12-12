@@ -33,7 +33,7 @@ const char* DEVICE_NAME  = deviceNameBuf;
 const char* DEVICE_ID    = deviceIdBuf;
 const char* DEVICE_MODEL = deviceModelBuf;
 const char* DEVICE_MANUFACTURER = "JorgeS15";
-const char* DEVICE_VERSION = "3.6.10"; //Firmware download uses the same code as the web UI download (HTTPUpdate failed: "read Timeout"); update steps logged to /update.log
+const char* DEVICE_VERSION = "3.6.11"; //Self-test page built into the firmware (/selftest, and / when the SD card has no index.html): version, MAC, SD, ADC, flow
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -69,6 +69,9 @@ MCP3208 adc;
 
 // Variables
 volatile uint32_t pulseCount = 0;
+// Every accepted flow pulse since boot, never reset: the self-test page shows it,
+// so a bench test can see pulses arrive
+volatile uint32_t flowPulsesTotal = 0;
 unsigned long lastTime = 0;
 
 // Flow input conditioning.
@@ -240,6 +243,7 @@ void IRAM_ATTR pulseCounter() {
     }
     lastPulseMicros = now;
     pulseCount++;
+    flowPulsesTotal++;
 }
 
 /**

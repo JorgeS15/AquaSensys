@@ -300,6 +300,24 @@ logs are on the SD card and survive it. Uploading v3.6.0 or later through the
 old update page is refused ("Not enough space") and the unit keeps running the
 version it had.
 
+### Self-test page (v3.6.11 and later)
+
+`http://<unit>/selftest` is built into the firmware, so it works with no SD
+card, no WiFi settings and nothing wired. It is also what `/` shows whenever
+the card has no `index.html`, so a unit just flashed over USB answers at
+`http://192.168.4.1` (its own access point, `AquaSensys-<MAC>`) with it.
+
+It shows, refreshed every 2 s: firmware version, build and running slot; MAC
+address, chip, uptime, reset reason and free memory; the network (access point
+or WiFi); the microSD card (detected, type, size, whether `index.html` and
+`config.json` are on it, the web UI version); the eight MCP3208 channels with
+raw value, voltage and the reading made of each; and the flow pulses counted
+since boot. If every ADC channel reads 0 or every one reads 4095, the MCP3208
+is reported as not answering. With a card that has no web interface, the page
+can install `sd-assets.zip` onto it.
+
+`GET /api/selftest` returns the same as JSON.
+
 ### Manual updates
 
 Still available, for a unit without internet access:

@@ -9,7 +9,23 @@ card (`sd-assets.zip`, uploaded through `/upload`). Entries marked **[web UI]**
 only reach a device once the new `sd-assets.zip` is uploaded. From 3.6.0 on, an
 automatic update installs both.
 
-## 3.6.10 — 2026-12-07
+## 3.6.11 — 2026-12-12
+- A self-test page built into the firmware, at `http://<unit>/selftest`, and
+  what the home page shows when the SD card has no web interface: a unit just
+  flashed over USB, with no card or nothing wired, answers at
+  `http://192.168.4.1` with its firmware version and build, MAC address, chip,
+  memory, reset reason, network, the microSD card (detected, type, size,
+  web interface and `config.json` present), the eight ADC channels (raw value
+  and voltage, and whether the MCP3208 answers at all), the readings made of
+  them, and the flow pulses counted since boot. It refreshes every 2 s, in
+  English or Portuguese. `GET /api/selftest` returns the same as JSON.
+- With a card that has no web interface, the page installs `sd-assets.zip`
+  directly (before, `/upload` itself lived on the card, so an empty card had
+  no way in).
+- CI compiles and publishes a release only when `code/` or the build workflow
+  changes; a docs-only change no longer produces a release.
+
+## 3.6.10 — 2026-12-12
 - Fixes the automatic update still failing on 3.6.8 – 3.6.9 with "Firmware
   download failed: HTTP error: read Timeout", on both attempts. The firmware
   was fetched through the ESP32 core's `HTTPUpdate`; it now comes through the

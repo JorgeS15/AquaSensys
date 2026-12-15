@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <SD.h>
 #include <esp_ota_ops.h>
+#include <esp_mac.h>
 
 extern const char* DEVICE_VERSION;
 extern const char* DEVICE_MODEL;
@@ -66,7 +67,12 @@ static void buildSelfTest(JsonDocument& doc) {
     chip["cores"]          = ESP.getChipCores();
     chip["cpu_mhz"]        = ESP.getCpuFreqMHz();
     chip["flash_mb"]       = ESP.getFlashChipSize() / (1024 * 1024);
-    chip["mac"]            = WiFi.macAddress();
+    // From the eFuses: WiFi.macAddress() is wrong in AP mode (station never started)
+    uint8_t m[6];
+    esp_read_mac(m, ESP_MAC_WIFI_STA);
+    char mac[18];
+    snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+    chip["mac"]            = mac;
     chip["uptime_s"]       = millis() / 1000;
     chip["reset_reason"]   = lastResetReason;
     chip["free_heap"]      = ESP.getFreeHeap();

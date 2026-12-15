@@ -9,6 +9,14 @@ card (`sd-assets.zip`, uploaded through `/upload`). Entries marked **[web UI]**
 only reach a device once the new `sd-assets.zip` is uploaded. From 3.6.0 on, an
 automatic update installs both.
 
+## 3.6.12 — 2026-12-15
+- Fixes every unit in access point mode (no WiFi configured) getting the same
+  network name, e.g. `AquaSensys-000000C4990D`. The name is built from the
+  MAC address, which was read through the WiFi station interface before it
+  had started, and came back the same on different units. It is now read from
+  the chip itself, so each unit has its own `AquaSensys-<MAC>`. The self-test
+  page showed the same wrong MAC in access point mode, and is fixed too.
+
 ## 3.6.11 — 2026-12-12
 - A self-test page built into the firmware, at `http://<unit>/selftest`, and
   what the home page shows when the SD card has no web interface: a unit just

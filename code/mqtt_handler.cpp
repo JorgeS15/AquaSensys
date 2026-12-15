@@ -4,6 +4,7 @@
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+#include <esp_mac.h>
 
 // MQTT client object
 extern PubSubClient mqttClient;
@@ -48,7 +49,7 @@ void setupMQTT() {
     snprintf(mqttTopicUpdateCheck,   sizeof(mqttTopicUpdateCheck),   "homeassistant/%s/update/check",   DEVICE_ID);
 
     uint8_t mac[6];
-    WiFi.macAddress(mac);
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);   // from the eFuses, whatever the WiFi state
     snprintf(mqttClientId, sizeof(mqttClientId), "%s-%02x%02x%02x", DEVICE_ID, mac[3], mac[4], mac[5]);
     Serial.printf("MQTT client id: %s\n", mqttClientId);
 

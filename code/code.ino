@@ -18,6 +18,7 @@
 #include "update_manager.h"
 #include <esp_timer.h>
 #include <esp_rom_sys.h>
+#include <esp_mac.h>
 
 // Device identity.
 // One firmware binary runs on every unit, so the identity cannot be a compile-time
@@ -33,7 +34,7 @@ const char* DEVICE_NAME  = deviceNameBuf;
 const char* DEVICE_ID    = deviceIdBuf;
 const char* DEVICE_MODEL = deviceModelBuf;
 const char* DEVICE_MANUFACTURER = "JorgeS15";
-const char* DEVICE_VERSION = "3.6.11"; //Self-test page built into the firmware (/selftest, and / when the SD card has no index.html): version, MAC, SD, ADC, flow
+const char* DEVICE_VERSION = "3.6.12"; //Access point SSID and self-test MAC from the eFuses (AP mode gave every unit the same MAC)
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -948,8 +949,12 @@ void initSDCard() {
 
 void setupAPMode() {
     WiFi.mode(WIFI_AP);
+    // The station MAC, read from the eFuses: unique per chip, and the one the
+    // unit uses on the WiFi network. WiFi.macAddress() can't be used here: in
+    // AP mode the station interface never starts, and it returned the same
+    // bytes (00:00:00:C4:99:0D) on different units, so they shared one SSID.
     uint8_t mac[6];
-    WiFi.macAddress(mac);
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
     char macSuffix[13];
     snprintf(macSuffix, sizeof(macSuffix), "%02X%02X%02X%02X%02X%02X",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);

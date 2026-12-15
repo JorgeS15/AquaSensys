@@ -24,6 +24,8 @@ automatic update installs both.
   no way in).
 - CI compiles and publishes a release only when `code/` or the build workflow
   changes; a docs-only change no longer produces a release.
+- A pull request's test build also carries `aquasensys-full-test.bin`, the
+  complete image for a USB flash at `0x0`.
 
 ## 3.6.10 — 2026-12-12
 - Fixes the automatic update still failing on 3.6.8 – 3.6.9 with "Firmware

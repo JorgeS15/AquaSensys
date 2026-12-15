@@ -114,6 +114,8 @@ jobs:
         run: |
           mkdir -p pr-build
           cp build/code.ino.bin pr-build/aquasensys-firmware-test.bin
+          # The complete 4 MB image, for a USB flash at 0x0 (as in the releases)
+          cp build/code.ino.merged.bin pr-build/aquasensys-full-test.bin
           printf '%s' "${{ steps.version.outputs.version }}" > code/sd/ui_version.txt
           (cd code/sd && zip -q -0 -r ../../pr-build/sd-assets.zip . --exclude='config.json')
 

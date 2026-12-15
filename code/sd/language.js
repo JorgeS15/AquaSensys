@@ -61,9 +61,14 @@ function applyTranslations() {
       if (element.tagName === 'INPUT' && element.type === 'placeholder') {
         element.placeholder = translations[currentLanguage][key];
       } else {
-        element.textContent = translations[currentLanguage][key];
+        element.textContent = fillUnits(translations[currentLanguage][key]);
       }
     }
+  });
+
+  // Unit labels ("bar"/"psi", "L/min"/"gal/min") outside translated text
+  document.querySelectorAll('[data-unit]').forEach(element => {
+    element.textContent = unitLabel(element.getAttribute('data-unit'));
   });
   
   // Special cases for certain elements
@@ -97,7 +102,7 @@ function applyTranslations() {
   smallElements.forEach(element => {
     const key = element.getAttribute('data-i18n');
     if (translations[currentLanguage][key]) {
-      element.textContent = translations[currentLanguage][key];
+      element.textContent = fillUnits(translations[currentLanguage][key]);
     }
   });
 
@@ -116,7 +121,58 @@ function applyTranslations() {
   document.dispatchEvent(new Event('languagechanged'));
 }
 
-// Function to get translated text by key
+// Function to get translated text by key, with {p}/{f} unit tokens filled in
 function i18n(key) {
-  return translations[currentLanguage][key] || key;
+  return fillUnits(translations[currentLanguage][key] || key);
+}
+
+// ---- Display units -------------------------------------------------------
+// The firmware works in bar and L/min; "units" in config.json only changes
+// what the web UI shows. 'p' = pressure, 'f' = flow. The choice is cached in
+// localStorage so a page draws in the right units before /api/config answers.
+const UNIT_LABELS = {
+  metric:   { p: 'bar', f: 'L/min' },
+  imperial: { p: 'psi', f: 'gal/min' }
+};
+const PSI_PER_BAR = 14.5038;
+const LITRES_PER_US_GALLON = 3.78541;
+let currentUnits = localStorage.getItem('aquasensys_units') === 'imperial' ? 'imperial' : 'metric';
+
+function unitLabel(kind) {
+  return UNIT_LABELS[currentUnits][kind] || '';
+}
+
+function fillUnits(text) {
+  return String(text).replace(/\{p\}/g, unitLabel('p')).replace(/\{f\}/g, unitLabel('f'));
+}
+
+// Metric value -> the value shown in the current units
+function toDisplayUnits(kind, value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || currentUnits === 'metric') return value;
+  return kind === 'p' ? value * PSI_PER_BAR : value / LITRES_PER_US_GALLON;
+}
+
+// Value typed in the current units -> metric, for the firmware
+function fromDisplayUnits(kind, value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || currentUnits === 'metric') return value;
+  return kind === 'p' ? value / PSI_PER_BAR : value * LITRES_PER_US_GALLON;
+}
+
+// psi numbers are ~15x bigger than bar ones: readings shown to 2 decimals in bar get 1 in psi
+function unitDecimals(kind, metricDecimals) {
+  return currentUnits === 'imperial' && kind === 'p' && metricDecimals > 1 ? metricDecimals - 1 : metricDecimals;
+}
+
+// Format a metric reading for display; '--' when there is no reading
+function formatUnits(kind, value, metricDecimals) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '--';
+  return toDisplayUnits(kind, value).toFixed(unitDecimals(kind, metricDecimals));
+}
+
+function setUnits(units) {
+  const next = units === 'imperial' ? 'imperial' : 'metric';
+  localStorage.setItem('aquasensys_units', next);
+  if (next === currentUnits) return;
+  currentUnits = next;
+  applyTranslations();
 }

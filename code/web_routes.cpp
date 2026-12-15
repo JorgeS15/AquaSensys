@@ -464,8 +464,8 @@ void webRoutes() {
         float voltageIn  = readMCP3208Average(2, 10);
         float voltageOut = readMCP3208Average(1, 10);
 
-        float rawPressureIn  = (voltageIn  - 0.5) * 1.25;
-        float rawPressureOut = (voltageOut - 0.5) * 1.25;
+        float rawPressureIn  = pressureFromVoltage(voltageIn);
+        float rawPressureOut = pressureFromVoltage(voltageOut);
 
         config.pressure_in_offset  = -(rawPressureIn  + config.pressure_offset);
         config.pressure_out_offset = -(rawPressureOut + config.pressure_offset);

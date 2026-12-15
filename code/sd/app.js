@@ -1,7 +1,7 @@
 // Dashboard configuration
 const config = {
   pressure: {
-    gaugeMax: 6,      // bar, full scale of the gauge
+    gaugeMax: 6,      // bar, full scale of the gauge; 12 with the 12 bar sensor
     min: 2.5,         // overwritten from /api/config
     max: 3.5
   },
@@ -11,7 +11,7 @@ const config = {
     dangerThreshold: 45
   },
   flow: {
-    max: 40
+    max: 40           // L/min, full scale of the flow meter
   },
   // Clogged-filter alarm, overwritten from /api/config
   filter: {
@@ -53,6 +53,7 @@ const elements = {
   gaugeBand: $('gaugeBand'),
   gaugeNeedle: $('gaugeNeedle'),
   gaugeMax: $('gaugeMax'),
+  flowMaxVal: $('flowMaxVal'),
   pressureGauge: $('pressureGauge'),
   minPressureVal: $('minPressureVal'),
   maxPressureVal: $('maxPressureVal'),
@@ -190,6 +191,10 @@ function loadConfig() {
       if (typeof cfg.filter_dp_warning === 'number') config.filter.dpWarning = cfg.filter_dp_warning;
       if (typeof cfg.filter_min_flow_lpm === 'number') config.filter.minFlow = cfg.filter_min_flow_lpm;
       if (typeof cfg.filter_alarm_delay_s === 'number') config.filter.delay = cfg.filter_alarm_delay_s;
+      if (typeof cfg.pressure_sensor === 'string') {
+        config.pressure.gaugeMax = cfg.pressure_sensor === 'seeed_12bar' ? 12 : 6;
+      }
+      if (typeof cfg.units === 'string') setUnits(cfg.units);  // re-renders via languagechanged
       render();
     })
     .catch(err => console.error('Error loading config:', err));
@@ -261,8 +266,8 @@ function renderPump() {
     else if (s.error) hint = i18n('hintError');
     else if (s.manualOverride) hint = i18n('hintManual');
     else hint = i18n('hintAuto')
-      .replace('{min}', config.pressure.min.toFixed(1))
-      .replace('{max}', config.pressure.max.toFixed(1));
+      .replace('{min}', formatUnits('p', config.pressure.min, 1))
+      .replace('{max}', formatUnits('p', config.pressure.max, 1));
     elements.motorHint.textContent = hint;
 
     elements.modeAutoBtn.setAttribute('aria-pressed', s.manualOverride ? 'false' : 'true');
@@ -278,20 +283,29 @@ function renderPump() {
   elements.systemStatusText.textContent = i18n(s.error ? 'statusError' : 'allOk');
 }
 
+// Full scale of a gauge or meter in the display units, rounded up to a tidy
+// number (6 bar -> 90 psi), and the same full scale back in metric
+function displayScale(kind, metricMax, step) {
+  const shown = Math.ceil(toDisplayUnits(kind, metricMax) / step - 1e-6) * step;
+  return { shown, metric: fromDisplayUnits(kind, shown) };
+}
+
 function renderPressure() {
   const p = state.pressure;
-  const { min, max, gaugeMax } = config.pressure;
+  const { min, max } = config.pressure;
+  const scale = displayScale('p', config.pressure.gaugeMax, currentUnits === 'imperial' ? 10 : 1);
+  const gaugeMax = scale.metric;
 
   elements.pressureTitle.textContent = i18n(state.dualPressure ? 'mainsPressure' : 'pressure');
-  elements.minPressureVal.textContent = min.toFixed(1);
-  elements.maxPressureVal.textContent = max.toFixed(1);
-  elements.gaugeMax.textContent = gaugeMax;
+  elements.minPressureVal.textContent = formatUnits('p', min, 1);
+  elements.maxPressureVal.textContent = formatUnits('p', max, 1);
+  elements.gaugeMax.textContent = scale.shown;
 
   const bandStart = (Math.max(0, min) / gaugeMax) * GAUGE_ARC;
   const bandLen = (Math.max(0, max - min) / gaugeMax) * GAUGE_ARC;
   elements.gaugeBand.setAttribute('stroke-dasharray', `0 ${bandStart.toFixed(1)} ${bandLen.toFixed(1)} 1000`);
 
-  elements.pressure.textContent = formatReading(p, 2);
+  elements.pressure.textContent = formatUnits('p', p, 2);
   if (!isReading(p)) {
     elements.gaugeNeedle.setAttribute('stroke-dasharray', '0 1000');
     return;
@@ -308,7 +322,7 @@ function renderPressure() {
   elements.gaugeNeedle.classList.toggle('warn', isController() && chipClass === 'warn');
   elements.pressureChip.className = 'chip motor-only ' + chipClass;
   elements.pressureChip.textContent = i18n(chipKey);
-  elements.pressureGauge.setAttribute('aria-label', `${i18n('pressure')}: ${p.toFixed(2)} bar`);
+  elements.pressureGauge.setAttribute('aria-label', `${i18n('pressure')}: ${formatUnits('p', p, 2)} ${unitLabel('p')}`);
 }
 
 function renderFilter() {
@@ -322,15 +336,15 @@ function renderFilter() {
   const warn = config.filter.dpWarning;
   const alarmOn = config.filter.enabled;
 
-  elements.pressureInVal.textContent = formatReading(pIn, 2);
-  elements.pressureOutVal.textContent = formatReading(pOut, 2);
-  elements.dpWarnVal.textContent = warn.toFixed(2);
+  elements.pressureInVal.textContent = formatUnits('p', pIn, 2);
+  elements.pressureOutVal.textContent = formatUnits('p', pOut, 2);
+  elements.dpWarnVal.textContent = formatUnits('p', warn, 2);
   elements.dpWarnScale.classList.toggle('hidden', !alarmOn);
   elements.dpMark.classList.toggle('hidden', !alarmOn);
 
   const haveDp = isReading(pIn) && isReading(pOut);
   const dp = haveDp ? pIn - pOut : null;
-  elements.pressureDiff.textContent = formatReading(dp, 2);
+  elements.pressureDiff.textContent = formatUnits('p', dp, 2);
 
   // Without the alarm the meter still shows the drop, on a 0–1 bar scale
   const scale = alarmOn ? warn * 2 : 1;
@@ -364,7 +378,7 @@ function renderFilter() {
 
   elements.filterNote.textContent = alarmOn
     ? i18n('filterNote')
-        .replace('{flow}', config.filter.minFlow.toFixed(0))
+        .replace('{flow}', formatUnits('f', config.filter.minFlow, currentUnits === 'imperial' ? 1 : 0))
         .replace('{delay}', config.filter.delay)
     : i18n('filterNoteOff');
 }
@@ -384,9 +398,11 @@ function renderTemperature() {
 
 function renderFlow() {
   const f = state.flow;
-  elements.flow.textContent = formatReading(f, 1);
+  const scale = displayScale('f', config.flow.max, currentUnits === 'imperial' ? 2 : 1);
+  elements.flowMaxVal.textContent = scale.shown;
+  elements.flow.textContent = formatUnits('f', f, 1);
   elements.flowBar.style.width = isReading(f)
-    ? Math.min(100, Math.max(0, (f / config.flow.max) * 100)) + '%'
+    ? Math.min(100, Math.max(0, (f / scale.metric) * 100)) + '%'
     : '0%';
 }
 

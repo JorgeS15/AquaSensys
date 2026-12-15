@@ -61,6 +61,8 @@ struct Config {
     // Hardware / device profile
     String connection_size;     // "3/4" or "1" (inches) — selects the flow K-factor
     String device_type;         // "M" = Monitor (no motor control), "C" = Controller
+    String pressure_sensor;     // "fafeicy_5bar" (0.5-4.5 V = 0-5 bar) or "seeed_12bar"
+    String units;               // web UI display units: "metric" (bar, L/min) or "imperial" (psi, US gal/min)
 
     // Identity on the network. Empty means "derive from device_type" — see
     // resolveDeviceIdentity() in code.ino. One firmware binary runs on every
@@ -111,6 +113,8 @@ struct Config {
         update_check_hours = 12;
         connection_size = "3/4";
         device_type = "C";
+        pressure_sensor = "fafeicy_5bar";
+        units = "metric";
         device_id = "";
         device_name = "";
         flow_k_factor = 0.0f;       // 0 = derive from connection_size
@@ -151,6 +155,8 @@ bool updateConfigFromJson(const String& jsonStr);
 // Normalisers — accept loose user input, return a canonical value
 String normalizeConnectionSize(const String& raw);
 String normalizeDeviceType(const String& raw);
+String normalizePressureSensor(const String& raw);
+String normalizeUnits(const String& raw);
 // Lower-case [a-z0-9-], at most 32 chars; "" if nothing usable is left.
 // The id becomes an MQTT topic level, a Home Assistant object id and an mDNS
 // hostname, and this is the character set all three accept.
@@ -160,6 +166,19 @@ String normalizeDeviceId(const String& raw);
 // otherwise the default pair for the configured connection size.
 float flowKFactor();
 float flowKOffset();
+
+// Pressure transducer transfer function: sensor output voltage -> bar, for the
+// sensor type in config.pressure_sensor (offsets are added by the caller).
+//   fafeicy_5bar: 0.5-4.5 V = 0-5 bar         -> (V - 0.5) * 1.25
+//   seeed_12bar:  V = VCC * (0.75 * P[MPa] + 0.1), VCC = 5 V, 1 MPa = 10 bar
+float pressureFromVoltage(float voltage);
+// Top of the selected sensor's range, in bar
+float pressureSensorRangeBar();
+// Above this the pressure counts as out of range (a fault on a Controller):
+// 5 bar with the 5 bar sensor. The 12 bar sensor reaches 5.0 V, the top of the
+// ADC, at full scale, so a reading pinned there (shorted or saturated) would
+// never exceed 12; its limit sits just below, at 11.5 bar.
+float pressureFaultHighBar();
 
 // True when this unit drives a motor (device_type "C"); false for Monitor units
 bool isControllerDevice();

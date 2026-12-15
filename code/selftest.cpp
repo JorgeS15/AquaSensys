@@ -148,7 +148,7 @@ static void buildSelfTest(JsonDocument& doc) {
 }
 
 // The page: one self-contained document, no files from the SD card. It reads
-// /api/selftest every 2 s. English or Portuguese, from the browser's language.
+// /api/selftest every 2 s. English only: units ship worldwide.
 static const char SELFTEST_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AquaSensys self-test</title>
@@ -186,33 +186,19 @@ button:disabled{opacity:.5}#zipmsg{margin-top:8px}
 </div>
 <div class="sub" id="err" style="margin-top:12px"></div>
 </main><script>
-const T={en:{firmware:"Firmware",chip:"Chip",network:"Network",sd:"microSD card",adc:"ADC (MCP3208)",flow:"Flow sensor",tools:"Tools",
+const L={firmware:"Firmware",chip:"Chip",network:"Network",sd:"microSD card",adc:"ADC (MCP3208)",flow:"Flow sensor",tools:"Tools",
 version:"Version",build:"Build",model:"Model",type:"Device type",partition:"Running slot",mac:"MAC address",cpu:"CPU",flash:"Flash",uptime:"Uptime",
 reset:"Reset reason",heap:"Free memory",minheap:"Lowest free memory",mode:"Mode",apSsid:"Access point",apIp:"IP",clients:"Connected clients",
 wifi:"WiFi network",connected:"Connected",ip:"IP",rssi:"Signal",detected:"Detected",cardType:"Type",size:"Size",index:"Web interface (index.html)",
 config:"config.json",ui:"Web UI version",input:"Input",reading:"Reading",pulses:"Pulses since start",lpm:"Flow",glitches:"Rejected pulses",
 yes:"yes",no:"no",none:"none",responding:"Responding",noResp:"Not responding: every channel reads ",fwUpdate:"Firmware update",files:"SD files",
 noSd:"No microSD card detected. The web interface and the settings (config.json) live on the card: insert a FAT32 card and restart the unit.",
-noIndex:"The microSD card has no web interface. Install sd-assets.zip from the release below, or copy its files to the card.",
+noIndex:"The microSD card has no web interface. Install sd-assets.zip below, or copy its files to the card.",
 apMode:"No WiFi configured: the unit runs its own access point.",
 installUi:"Install the web interface",installUiHelp:"Choose sd-assets.zip from the firmware's release on GitHub. The unit extracts it to the card.",
 install:"Install",installing:"Installing…",installed:"Installed %d files. Reloading…",failed:"Failed: ",offline:"Unit not answering",
 ambient_temp:"Ambient temperature",pressure_out:"Outlet pressure",pressure_in:"Inlet pressure",water_temp:"Water temperature",
-current_l1:"Current L1",current_l2:"Current L2",current_l3:"Current L3",unused:"Unused"},
-pt:{firmware:"Firmware",chip:"Chip",network:"Rede",sd:"Cartão microSD",adc:"ADC (MCP3208)",flow:"Sensor de caudal",tools:"Ferramentas",
-version:"Versão",build:"Build",model:"Modelo",type:"Tipo de equipamento",partition:"Slot em uso",mac:"Endereço MAC",cpu:"CPU",flash:"Flash",uptime:"Tempo ligado",
-reset:"Razão do reinício",heap:"Memória livre",minheap:"Memória livre mínima",mode:"Modo",apSsid:"Ponto de acesso",apIp:"IP",clients:"Clientes ligados",
-wifi:"Rede WiFi",connected:"Ligado",ip:"IP",rssi:"Sinal",detected:"Detetado",cardType:"Tipo",size:"Tamanho",index:"Interface web (index.html)",
-config:"config.json",ui:"Versão da interface",input:"Entrada",reading:"Leitura",pulses:"Impulsos desde o arranque",lpm:"Caudal",glitches:"Impulsos rejeitados",
-yes:"sim",no:"não",none:"nenhuma",responding:"A responder",noResp:"Sem resposta: todos os canais leem ",fwUpdate:"Atualizar firmware",files:"Ficheiros do SD",
-noSd:"Não foi detetado nenhum cartão microSD. A interface web e as definições (config.json) estão no cartão: insere um cartão FAT32 e reinicia a unidade.",
-noIndex:"O cartão microSD não tem a interface web. Instala o sd-assets.zip da release, abaixo, ou copia os ficheiros para o cartão.",
-apMode:"Sem WiFi configurado: a unidade está no seu próprio ponto de acesso.",
-installUi:"Instalar a interface web",installUiHelp:"Escolhe o sd-assets.zip da release do firmware no GitHub. A unidade extrai-o para o cartão.",
-install:"Instalar",installing:"A instalar…",installed:"%d ficheiros instalados. A recarregar…",failed:"Falhou: ",offline:"A unidade não responde",
-ambient_temp:"Temperatura ambiente",pressure_out:"Pressão de saída",pressure_in:"Pressão de entrada",water_temp:"Temperatura da água",
-current_l1:"Corrente L1",current_l2:"Corrente L2",current_l3:"Corrente L3",unused:"Livre"}};
-const L=T[(navigator.language||"en").toLowerCase().startsWith("pt")?"pt":"en"];
+current_l1:"Current L1",current_l2:"Current L2",current_l3:"Current L3",unused:"Unused"};
 document.querySelectorAll("[data-t]").forEach(e=>e.textContent=L[e.dataset.t]);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));

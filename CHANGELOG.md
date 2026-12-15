@@ -26,7 +26,7 @@ automatic update installs both.
   web interface and `config.json` present), the eight ADC channels (raw value
   and voltage, and whether the MCP3208 answers at all), the readings made of
   them, and the flow pulses counted since boot. It refreshes every 2 s, in
-  English or Portuguese. `GET /api/selftest` returns the same as JSON.
+  English. `GET /api/selftest` returns the same as JSON.
 - With a card that has no web interface, the page installs `sd-assets.zip`
   directly (before, `/upload` itself lived on the card, so an empty card had
   no way in).

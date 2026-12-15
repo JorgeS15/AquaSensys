@@ -34,7 +34,7 @@ const char* DEVICE_NAME  = deviceNameBuf;
 const char* DEVICE_ID    = deviceIdBuf;
 const char* DEVICE_MODEL = deviceModelBuf;
 const char* DEVICE_MANUFACTURER = "JorgeS15";
-const char* DEVICE_VERSION = "3.6.12"; //Access point SSID and self-test MAC from the eFuses (AP mode gave every unit the same MAC)
+const char* DEVICE_VERSION = "3.6.13"; //Imperial units (psi, US gal/min) and Seeed 12 bar pressure sensor in Settings
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -309,9 +309,8 @@ float readAmbientTemp() {
 float readInPressure() {
     float voltage = readMCP3208Average(MCP_CH_PRESSURE_IN, NUM_SAMPLES);
 
-    // Convert voltage to pressure (bar)
-    // For 0.5-4.5V = 0-5bar: pressure = (voltage - 0.5) * 1.25
-    float pressure = (voltage - 0.5) * 1.25 + config.pressure_offset + config.pressure_in_offset;
+    // Voltage to bar for the configured sensor type (see pressureFromVoltage)
+    float pressure = pressureFromVoltage(voltage) + config.pressure_offset + config.pressure_in_offset;
 
     return pressure;
 }
@@ -322,8 +321,8 @@ float readInPressure() {
 float readOutPressure() {
     float voltage = readMCP3208Average(MCP_CH_PRESSURE_OUT, NUM_SAMPLES);
 
-    // Convert voltage to pressure (bar)
-    float pressure = (voltage - 0.5) * 1.25 + config.pressure_offset + config.pressure_out_offset;
+    // Voltage to bar for the configured sensor type (see pressureFromVoltage)
+    float pressure = pressureFromVoltage(voltage) + config.pressure_offset + config.pressure_out_offset;
 
     return pressure;
 }
@@ -845,7 +844,7 @@ void checkForErrors() {
     // Monitor units only report; nothing is tripped and nothing is switched off,
     // so the flag tracks the live reading instead of latching.
     if (!isControllerDevice()) {
-        error = (pressure < 1.0 || pressure > 5.0);
+        error = (pressure < 1.0 || pressure > pressureFaultHighBar());
         return;
     }
 
@@ -865,7 +864,7 @@ void checkForErrors() {
     }
 
     if (!manualOverride) {
-        if (pressure < 1.0 || pressure > 5.0) {
+        if (pressure < 1.0 || pressure > pressureFaultHighBar()) {
             error = true;
         }
     } else {

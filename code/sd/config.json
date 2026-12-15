@@ -16,6 +16,8 @@
   "filter_alarm_delay_s": 30,
   "connection_size": "3/4",
   "device_type": "C",
+  "pressure_sensor": "fafeicy_5bar",
+  "units": "metric",
   "device_id": "",
   "device_name": "",
   "flow_k_factor": 0.0,

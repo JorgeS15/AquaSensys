@@ -105,7 +105,7 @@
             <circle class="band motor-only" id="gaugeBand" cx="100" cy="100" r="80" fill="none" stroke-width="14" stroke-dasharray="0 1000" transform="rotate(150 100 100)"></circle>
             <circle class="needle" id="gaugeNeedle" cx="100" cy="100" r="80" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 1000" transform="rotate(150 100 100)"></circle>
             <text class="g-value" x="100" y="100" text-anchor="middle" id="pressure">0.00</text>
-            <text class="g-unit" x="100" y="122" text-anchor="middle">bar</text>
+            <text class="g-unit" x="100" y="122" text-anchor="middle" data-unit="p">bar</text>
             <text class="g-tick" x="30" y="160" text-anchor="middle">0</text>
             <text class="g-tick" x="170" y="160" text-anchor="middle" id="gaugeMax">6</text>
           </svg>
@@ -113,11 +113,11 @@
         <div class="threshold-pair motor-only">
           <div class="mini-stat">
             <div class="label" data-i18n="startsBelow">Starts below</div>
-            <div class="val"><span id="minPressureVal">—</span> bar</div>
+            <div class="val"><span id="minPressureVal">—</span> <span data-unit="p">bar</span></div>
           </div>
           <div class="mini-stat">
             <div class="label" data-i18n="stopsAbove">Stops above</div>
-            <div class="val"><span id="maxPressureVal">—</span> bar</div>
+            <div class="val"><span id="maxPressureVal">—</span> <span data-unit="p">bar</span></div>
           </div>
         </div>
       </article>
@@ -134,25 +134,25 @@
         <div class="filter-flow">
           <div class="mini-stat">
             <div class="label" data-i18n="beforeFilter">Before filter (mains)</div>
-            <div class="val"><span id="pressureInVal">0.00</span> bar</div>
+            <div class="val"><span id="pressureInVal">0.00</span> <span data-unit="p">bar</span></div>
           </div>
           <div class="arrow" aria-hidden="true"><i class="fas fa-arrow-right"></i></div>
           <div class="mini-stat">
             <div class="label" data-i18n="afterFilter">After filter</div>
-            <div class="val"><span id="pressureOutVal">0.00</span> bar</div>
+            <div class="val"><span id="pressureOutVal">0.00</span> <span data-unit="p">bar</span></div>
           </div>
         </div>
         <div class="dp-block" id="dpBlock">
           <div class="label" data-i18n="pressureDrop">Pressure drop across filter</div>
           <div class="big-value">
             <span class="num" id="pressureDiff">0.00</span>
-            <span class="unit">bar</span>
+            <span class="unit" data-unit="p">bar</span>
           </div>
           <div class="meter">
             <div class="meter-fill" id="dpBar"></div>
             <div class="meter-mark" id="dpMark" style="left: 50%"></div>
           </div>
-          <div class="meter-scale"><span>0</span><span id="dpWarnScale"><span data-i18n="alertAt">alert</span> <span id="dpWarnVal">0.5</span> bar</span></div>
+          <div class="meter-scale"><span>0</span><span id="dpWarnScale"><span data-i18n="alertAt">alert</span> <span id="dpWarnVal">0.5</span> <span data-unit="p">bar</span></span></div>
         </div>
         <p class="dp-note" id="filterNote">&nbsp;</p>
       </article>
@@ -180,12 +180,12 @@
           </div>
           <div class="big-value">
             <span class="num" id="flow">0</span>
-            <span class="unit">L/min</span>
+            <span class="unit" data-unit="f">L/min</span>
           </div>
           <div class="meter">
             <div class="meter-fill flow" id="flowBar"></div>
           </div>
-          <div class="meter-scale"><span>0</span><span>40 L/min</span></div>
+          <div class="meter-scale"><span>0</span><span><span id="flowMaxVal">40</span> <span data-unit="f">L/min</span></span></div>
       </article>
     </section>
 

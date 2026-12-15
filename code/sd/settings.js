@@ -70,7 +70,50 @@ function loadConfiguration() {
     });
 }
 
+// Fields marked data-qty="p" (pressure) or "f" (flow) hold bar / L/min in the
+// firmware and are shown in the chosen units. The metric value is kept on the
+// field, so saving a field nobody touched sends it back exactly, without the
+// rounding of a bar -> psi -> bar round trip.
+function showQuantity(id, metric) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  if (!input.dataset.metricStep) input.dataset.metricStep = input.getAttribute('step') || 'any';
+  const kind = input.dataset.qty;
+  const decimals = currentUnits === 'imperial' ? 1 : Number(input.dataset.dec || 2);
+  const shown = String(Number(toDisplayUnits(kind, Number(metric)).toFixed(decimals)));
+  input.dataset.metric = metric;
+  input.dataset.shown = shown;
+  // A converted value rarely lands on the metric step, which the browser would reject
+  input.setAttribute('step', currentUnits === 'imperial' ? 'any' : input.dataset.metricStep);
+  input.value = shown;
+}
+
+// The metric value of a data-qty field: the stored one if untouched, else converted
+function quantityValue(input) {
+  if (input.value === input.dataset.shown && input.dataset.metric !== undefined) {
+    return Number(input.dataset.metric);
+  }
+  const n = Number(input.value);
+  if (input.value === '' || Number.isNaN(n)) return null;
+  return fromDisplayUnits(input.dataset.qty, n);
+}
+
+// Switching units redraws every quantity field in the new units right away
+function changeUnits(units) {
+  const fields = Array.from(document.querySelectorAll('input[data-qty]'));
+  const metric = fields.map(quantityValue);
+  setUnits(units);
+  fields.forEach((input, i) => {
+    if (metric[i] !== null) showQuantity(input.id, metric[i]);
+  });
+}
+
 function populateFormFields(config) {
+  // Units first: the quantity fields below are drawn in them
+  const units = config.units === 'imperial' ? 'imperial' : 'metric';
+  document.getElementById('units').value = units;
+  setUnits(units);
+
   // WiFi settings
   document.getElementById('wifi_ssid').value = config.wifi_ssid || '';
   // Password is not filled for security reasons
@@ -93,12 +136,12 @@ function populateFormFields(config) {
   document.getElementById('flow_k_factor').value = config.flow_k_factor ?? 0;
   document.getElementById('flow_k_offset').value = config.flow_k_offset ?? 0;
   document.getElementById('flow_debounce_us').value = config.flow_debounce_us ?? 500;
-  document.getElementById('max_flow_lpm').value = config.max_flow_lpm ?? 150;
+  showQuantity('max_flow_lpm', config.max_flow_lpm ?? 150);
 
   // System parameters
-  document.getElementById('min_pressure').value = config.min_pressure || 2.5;
-  document.getElementById('max_pressure').value = config.max_pressure || 3.5;
-  document.getElementById('pressure_offset').value = config.pressure_offset || 0;
+  showQuantity('min_pressure', config.min_pressure || 2.5);
+  showQuantity('max_pressure', config.max_pressure || 3.5);
+  showQuantity('pressure_offset', config.pressure_offset || 0);
   document.getElementById('temp_offset').value = config.temp_offset || 0;
   document.getElementById('log_interval_minutes').value = config.log_interval_minutes ?? 5;
   document.getElementById('update_check_hours').value = config.update_check_hours ?? 12;
@@ -107,8 +150,10 @@ function populateFormFields(config) {
   const dual = config.dual_pressure_sensors === true;
   document.querySelector(`input[name="dual_pressure_sensors"][value="${dual}"]`).checked = true;
   document.getElementById('filter_alarm_enabled').checked = config.filter_alarm_enabled !== false;
-  document.getElementById('filter_dp_warning').value = config.filter_dp_warning ?? 0.5;
-  document.getElementById('filter_min_flow_lpm').value = config.filter_min_flow_lpm ?? 5;
+  document.getElementById('pressure_sensor').value =
+    config.pressure_sensor === 'seeed_12bar' ? 'seeed_12bar' : 'fafeicy_5bar';
+  showQuantity('filter_dp_warning', config.filter_dp_warning ?? 0.5);
+  showQuantity('filter_min_flow_lpm', config.filter_min_flow_lpm ?? 5);
   document.getElementById('filter_alarm_delay_s').value = config.filter_alarm_delay_s ?? 30;
   updateSensorFields();
 }
@@ -140,6 +185,12 @@ function saveConfiguration(formId, event) {
   for (const [key, value] of formData.entries()) {
     // Skip empty password fields
     if ((key === 'wifi_password' || key === 'mqtt_password') && value === '') {
+      continue;
+    }
+    const qtyInput = form.querySelector(`input[name="${key}"][data-qty]`);
+    if (qtyInput) {
+      const metric = quantityValue(qtyInput);
+      if (metric !== null) data[key] = metric;
       continue;
     }
     if (numericKeys.includes(key)) {
@@ -362,6 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (formElements.paramsForm) {
     formElements.paramsForm.addEventListener('submit', (e) => saveConfiguration('paramsForm', e));
+    document.getElementById('units').addEventListener('change', (e) => changeUnits(e.target.value));
   }
 
   if (formElements.sensorsForm) {

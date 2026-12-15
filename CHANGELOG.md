@@ -9,6 +9,21 @@ card (`sd-assets.zip`, uploaded through `/upload`). Entries marked **[web UI]**
 only reach a device once the new `sd-assets.zip` is uploaded. From 3.6.0 on, an
 automatic update installs both.
 
+## 3.6.13 — 2026-12-15
+- Choice of pressure sensor under **Settings → Pressure Sensors** (the
+  selector is **[web UI]**): the
+  Fafeicy 0–5 bar sensor used so far (default), or the Seeed Studio 0–12 bar
+  sensor, read as V = VCC × (0.75 × P + 0.1) with P in MPa. The calibration
+  on the Diagnostics page uses the same conversion, and the dashboard gauge
+  goes to 12 bar with the 12 bar sensor. The "pressure out of range" fault
+  trips above 11.5 bar with it, instead of 5 bar. New `config.json` key
+  `pressure_sensor`.
+- **[web UI]** Imperial units under **Settings → System Parameters**: the
+  dashboard and settings show pressure in psi and flow in US gallons per
+  minute. Settings typed in psi or gal/min are converted, and saved in bar
+  and L/min as before; MQTT and Home Assistant keep receiving bar and L/min.
+  New `config.json` key `units`.
+
 ## 3.6.12 — 2026-12-15
 - Fixes every unit in access point mode (no WiFi configured) getting the same
   network name, e.g. `AquaSensys-000000C4990D`. The name is built from the

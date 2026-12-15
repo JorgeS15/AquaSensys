@@ -140,7 +140,7 @@
               </div>
               <div class="form-group">
                 <label for="max_flow_lpm" data-i18n="maxFlow">Maximum plausible flow (L/min):</label>
-                <input type="number" id="max_flow_lpm" name="max_flow_lpm" step="1" min="1">
+                <input type="number" id="max_flow_lpm" name="max_flow_lpm" step="1" min="1" data-qty="f" data-dec="0">
                 <small data-i18n="maxFlowHelp">Readings above this are discarded as electrical noise.</small>
               </div>
             </div>
@@ -153,6 +153,14 @@
         <h2><i class="fas fa-tachometer-alt" aria-hidden="true"></i> <span data-i18n="pressureSensors">Pressure Sensors</span></h2>
         <p class="card-desc" data-i18n="sensorsDesc">Sensor 1 sits on the mains, before the filter. Sensor 2 (optional) sits after the filter.</p>
         <form id="sensorsForm">
+          <div class="form-group">
+            <label for="pressure_sensor" data-i18n="pressureSensorLabel">Sensor type</label>
+            <select id="pressure_sensor" name="pressure_sensor">
+              <option value="fafeicy_5bar" data-i18n="sensorFafeicy">Fafeicy 0–5 bar (0.5–4.5 V)</option>
+              <option value="seeed_12bar" data-i18n="sensorSeeed">Seeed Studio 0–12 bar (0.5–5 V)</option>
+            </select>
+            <small data-i18n="pressureSensorHelp">Sets how the sensor voltage is turned into pressure. After swapping sensors, recalibrate zero in Diagnostics with the system depressurised.</small>
+          </div>
           <fieldset class="choice-group">
             <legend data-i18n="sensorCount">Installed sensors</legend>
             <label class="choice">
@@ -176,11 +184,11 @@
               <div class="form-row">
                 <div class="form-group">
                   <label for="filter_dp_warning" data-i18n="filterDpWarningLabel">Alarm above (bar of drop)</label>
-                  <input type="number" id="filter_dp_warning" name="filter_dp_warning" step="0.05" min="0.05">
+                  <input type="number" id="filter_dp_warning" name="filter_dp_warning" step="0.05" min="0.05" data-qty="p" data-dec="2">
                 </div>
                 <div class="form-group">
                   <label for="filter_min_flow_lpm" data-i18n="filterMinFlowLabel">Only with flow above (L/min)</label>
-                  <input type="number" id="filter_min_flow_lpm" name="filter_min_flow_lpm" step="0.5" min="0">
+                  <input type="number" id="filter_min_flow_lpm" name="filter_min_flow_lpm" step="0.5" min="0" data-qty="f" data-dec="1">
                 </div>
                 <div class="form-group">
                   <label for="filter_alarm_delay_s" data-i18n="filterDelayLabel">For at least (s)</label>
@@ -198,20 +206,28 @@
         <h2><i class="fas fa-sliders-h" aria-hidden="true"></i> <span data-i18n="systemParameters">System Parameters</span></h2>
         <p class="card-desc" data-i18n="paramsDesc">The pump starts below the minimum and stops above the maximum.</p>
         <form id="paramsForm">
+          <div class="form-group">
+            <label for="units" data-i18n="unitsLabel">Units:</label>
+            <select id="units" name="units">
+              <option value="metric" data-i18n="unitsMetric">Metric (bar, L/min)</option>
+              <option value="imperial" data-i18n="unitsImperial">Imperial (psi, US gal/min)</option>
+            </select>
+            <small data-i18n="unitsHelp">Only changes what the web interface shows. Home Assistant keeps receiving bar and L/min and converts them itself.</small>
+          </div>
           <div class="form-row">
             <div class="form-group">
               <label for="min_pressure" data-i18n="minPressureBar">Minimum Pressure (bar):</label>
-              <input type="number" id="min_pressure" name="min_pressure" step="0.1" required>
+              <input type="number" id="min_pressure" name="min_pressure" step="0.1" required data-qty="p" data-dec="1">
             </div>
             <div class="form-group">
               <label for="max_pressure" data-i18n="maxPressureBar">Maximum Pressure (bar):</label>
-              <input type="number" id="max_pressure" name="max_pressure" step="0.1" required>
+              <input type="number" id="max_pressure" name="max_pressure" step="0.1" required data-qty="p" data-dec="1">
             </div>
           </div>
           <div class="form-row">
             <div class="form-group">
-              <label for="pressure_offset" data-i18n="pressureOffset">Pressure Offset:</label>
-              <input type="number" id="pressure_offset" name="pressure_offset" step="0.01" required>
+              <label for="pressure_offset" data-i18n="pressureOffset">Pressure Offset (bar):</label>
+              <input type="number" id="pressure_offset" name="pressure_offset" step="0.01" required data-qty="p" data-dec="2">
             </div>
             <div class="form-group">
               <label for="temp_offset" data-i18n="tempOffset">Water Temperature Offset (°C):</label>

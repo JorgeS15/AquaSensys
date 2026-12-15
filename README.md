@@ -97,7 +97,7 @@ until someone checks the system:
 | **Dry run** | The pump runs for 10 s with no water flowing |
 | **Overcurrent** | Total motor current above the limit (15 A by default) |
 | **Phase imbalance** | The three phases differ by more than 3 A |
-| **Pressure out of range** | Below 1 bar or above 5 bar |
+| **Pressure out of range** | Below 1 bar or above 5 bar (11.5 bar with the 12 bar sensor) |
 
 The electrical faults stay active even in manual mode. Whoever is running
 the pump, the motor stays protected.
@@ -139,8 +139,9 @@ version it had.
 
 ### Settings
 
-WiFi, MQTT, pressure limits, sensors and alarms are all set from the browser.
-Nothing needs reprogramming.
+WiFi, MQTT, pressure limits, sensors and alarms are all set from the browser,
+as are the pressure sensor model (0–5 or 0–12 bar) and the units: metric (bar,
+L/min) or imperial (psi, US gal/min). Nothing needs reprogramming.
 
 ![Settings page](site/images/settings.png)
 
@@ -166,7 +167,7 @@ Running several units? Give each one its own **Device ID** under
 | | |
 |---|---|
 | Controller | ESP32, WiFi 2.4 GHz |
-| Pressure | 1 or 2 sensors, 0–5 bar (0.5–4.5 V) |
+| Pressure | 1 or 2 sensors, 0–5 bar (0.5–4.5 V) or 0–12 bar (0.5–5 V) |
 | Flow | Hall-effect flow sensor, 3/4" or 1" connection |
 | Temperature | Water and ambient |
 | Motor current | 3 phases, measured separately (ACS712) |

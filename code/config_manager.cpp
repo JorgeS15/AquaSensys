@@ -30,6 +30,40 @@ String normalizeDeviceType(const String& raw) {
     return "C";
 }
 
+String normalizePressureSensor(const String& raw) {
+    String s = raw;
+    s.trim();
+    s.toLowerCase();
+    // Anything that is not clearly the 12 bar Seeed sensor stays the default
+    // 5 bar sensor the board was designed around.
+    if (s.startsWith("seeed") || s.indexOf("12") >= 0) return "seeed_12bar";
+    return "fafeicy_5bar";
+}
+
+String normalizeUnits(const String& raw) {
+    String s = raw;
+    s.trim();
+    s.toLowerCase();
+    if (s.startsWith("imp") || s == "us") return "imperial";
+    return "metric";
+}
+
+float pressureFromVoltage(float voltage) {
+    if (config.pressure_sensor == "seeed_12bar") {
+        const float vcc = 5.0f;
+        return (voltage / vcc - 0.1f) / 0.75f * 10.0f;
+    }
+    return (voltage - 0.5f) * 1.25f;
+}
+
+float pressureSensorRangeBar() {
+    return config.pressure_sensor == "seeed_12bar" ? 12.0f : 5.0f;
+}
+
+float pressureFaultHighBar() {
+    return config.pressure_sensor == "seeed_12bar" ? 11.5f : 5.0f;
+}
+
 String normalizeDeviceId(const String& raw) {
     String out;
     String s = raw;
@@ -94,7 +128,7 @@ bool loadConfig() {
         return false;
     }
 
-    DynamicJsonDocument doc(2048);
+    DynamicJsonDocument doc(3072);
     DeserializationError error = deserializeJson(doc, configFile);
     configFile.close();
 
@@ -142,6 +176,8 @@ bool loadConfig() {
     // Missing keys keep the constructor defaults: 3/4" connection, Controller unit
     config.connection_size = normalizeConnectionSize(doc["connection_size"] | config.connection_size);
     config.device_type     = normalizeDeviceType(doc["device_type"]         | config.device_type);
+    config.pressure_sensor = normalizePressureSensor(doc["pressure_sensor"] | config.pressure_sensor);
+    config.units           = normalizeUnits(doc["units"]                    | config.units);
     config.device_id       = normalizeDeviceId(doc["device_id"]             | config.device_id);
     config.device_name     = doc["device_name"]                             | config.device_name;
     config.device_name.trim();
@@ -196,7 +232,7 @@ bool loadConfig() {
 }
 
 bool saveConfig() {
-    DynamicJsonDocument doc(2048);
+    DynamicJsonDocument doc(3072);
 
     doc["wifi_ssid"]     = config.wifi_ssid;
     doc["wifi_password"] = config.wifi_password;
@@ -233,6 +269,8 @@ bool saveConfig() {
 
     doc["connection_size"] = config.connection_size;
     doc["device_type"]     = config.device_type;
+    doc["pressure_sensor"] = config.pressure_sensor;
+    doc["units"]           = config.units;
     doc["device_id"]       = config.device_id;
     doc["device_name"]     = config.device_name;
 
@@ -294,6 +332,8 @@ void printConfig() {
     Serial.println("Flow debounce: " + String(config.flow_debounce_us) + " us"
                    + "  (ceiling " + String((1000000.0f / config.flow_debounce_us - flowKOffset()) / flowKFactor(), 0) + " L/min)");
     Serial.println("Max plausible flow: " + String(config.max_flow_lpm, 1) + " L/min");
+    Serial.println("Pressure sensor: " + config.pressure_sensor + " (0-" + String(pressureSensorRangeBar(), 0) + " bar)");
+    Serial.println("Units: " + config.units);
     Serial.println("Device Type: " + config.device_type + (isControllerDevice() ? " (Controller)" : " (Monitor)"));
     Serial.println("Device ID: " + (config.device_id.length() ? config.device_id : String("(default for type)")));
     Serial.println("Device Name: " + (config.device_name.length() ? config.device_name : String("(default for type)")));
@@ -301,7 +341,7 @@ void printConfig() {
 }
 
 String getConfigJson() {
-    DynamicJsonDocument doc(2048);
+    DynamicJsonDocument doc(3072);
 
     doc["wifi_ssid"]   = config.wifi_ssid;
     // passwords not sent
@@ -335,6 +375,8 @@ String getConfigJson() {
 
     doc["connection_size"] = config.connection_size;
     doc["device_type"]     = config.device_type;
+    doc["pressure_sensor"] = config.pressure_sensor;
+    doc["units"]           = config.units;
     doc["device_id"]       = config.device_id;
     doc["device_name"]     = config.device_name;
 
@@ -352,7 +394,7 @@ String getConfigJson() {
 }
 
 bool updateConfigFromJson(const String& jsonStr) {
-    DynamicJsonDocument doc(2048);
+    DynamicJsonDocument doc(3072);
     DeserializationError error = deserializeJson(doc, jsonStr);
 
     if (error) {
@@ -404,6 +446,10 @@ bool updateConfigFromJson(const String& jsonStr) {
         config.connection_size = normalizeConnectionSize(doc["connection_size"].as<String>());
     if (doc.containsKey("device_type"))
         config.device_type = normalizeDeviceType(doc["device_type"].as<String>());
+    if (doc.containsKey("pressure_sensor"))
+        config.pressure_sensor = normalizePressureSensor(doc["pressure_sensor"].as<String>());
+    if (doc.containsKey("units"))
+        config.units = normalizeUnits(doc["units"].as<String>());
     if (doc.containsKey("device_id"))
         config.device_id = normalizeDeviceId(doc["device_id"].as<String>());
     if (doc.containsKey("device_name")) {

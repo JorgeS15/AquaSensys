@@ -19,6 +19,13 @@ be changed from the web UI, under **Settings**.
 | `connection_size` | `"3/4"`, `"1"` | `"3/4"` | Water connection size, in inches. Selects the flow sensor K-factor. |
 | `device_id` | `[a-z0-9-]`, ≤ 32 chars | by type | Names the MQTT topics, the Home Assistant entities and the mDNS host. **Must differ on every unit.** |
 | `device_name` | text, ≤ 48 chars | by type | Display name in Home Assistant and on the dashboard. |
+| `units` | `"metric"`, `"imperial"` | `"metric"` | What the web UI shows: bar and L/min, or psi and US gal/min. Set under **Settings → System Parameters**. |
+
+`units` only changes the web UI. The firmware, `config.json`, the SD log and
+MQTT stay in bar and L/min whatever it says, so every value in this reference is
+metric; the Settings page converts what you type. Home Assistant converts the
+readings itself if you pick psi or gal/min on the entity. Temperature stays in
+°C, and the Diagnostics and Debug pages show raw metric values.
 
 ### Device identity
 
@@ -75,11 +82,26 @@ filter, which rises as it clogs. Set under **Settings → Pressure Sensors**.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `pressure_sensor` | `"fafeicy_5bar"` | Sensor model, for both sensors: `"fafeicy_5bar"` or `"seeed_12bar"` (see below). |
 | `dual_pressure_sensors` | `false` | `true` when sensor 2 is fitted after the filter. |
 | `filter_alarm_enabled` | `true` | Flag the filter as clogged when the drop gets too high. Only used with two sensors. |
 | `filter_dp_warning` | `0.5` | Drop across the filter, in bar, that counts as clogged. |
 | `filter_min_flow_lpm` | `5` | The drop is only judged above this flow, in L/min. |
 | `filter_alarm_delay_s` | `30` | The drop must stay above the limit this many seconds before the alarm fires, and below it as long before it clears. |
+
+Both sensor types are powered from 5 V and read through the MCP3208 (5 V
+reference):
+
+| `pressure_sensor` | Range | Output | Conversion |
+|---|---|---|---|
+| `fafeicy_5bar` | 0–5 bar | 0.5–4.5 V | bar = (V − 0.5) × 1.25 |
+| `seeed_12bar` | 0–12 bar (1.2 MPa) | 0.5–5.0 V | V = VCC × (0.75 × P[MPa] + 0.1), so bar = (V / 5 − 0.1) / 0.75 × 10 |
+
+The dashboard gauge runs to 6 bar with the 5 bar sensor and 12 bar with the
+12 bar one. The pressure fault limit follows the sensor too: above 5 bar
+with the 5 bar sensor, above 11.5 bar with the 12 bar one (its output reaches the
+ADC's 5 V at full scale, so a reading stuck at the top must still trip). After changing sensors, run **Calibrate pressure** again with the
+system depressurised: the saved zero offsets belong to the old sensor.
 
 With no water moving the filter shows no drop, clogged or not, so the alarm is
 judged on the flow rather than on the pump state — which also makes it work on
@@ -167,7 +189,7 @@ In automatic mode the pump starts at `min_pressure` and stops at `max_pressure`
 
 | Fault | Trips when | Active in manual mode |
 |---|---|---|
-| Pressure out of range | below 1 bar or above 5 bar | no |
+| Pressure out of range | below 1 bar or above 5 bar (11.5 bar with the 12 bar sensor) | no |
 | Dry run | motor on with no flow for 10 s | no |
 | Overcurrent | total current above `max_current` (default 15 A) | **yes** |
 | Phase imbalance | phases differ by more than `max_phase_imbalance` (default 3 A) | **yes** |

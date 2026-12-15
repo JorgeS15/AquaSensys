@@ -3,11 +3,20 @@ name: Build & Release Firmware
 # A push to main builds and publishes a release. A pull request (and a manual
 # run) only compiles, so a broken build shows up before the merge; its firmware
 # and web UI are kept as a downloadable workflow artifact for testing.
+# Both run only when the firmware or the web UI (code/) or this workflow
+# changed: a docs-only change neither compiles nor publishes a release. A
+# manual run always builds.
 on:
   push:
     branches:
       - main
+    paths:
+      - 'code/**'
+      - '.github/workflows/build-firmware.yml'
   pull_request:
+    paths:
+      - 'code/**'
+      - '.github/workflows/build-firmware.yml'
   workflow_dispatch:
 
 permissions:
@@ -105,6 +114,8 @@ jobs:
         run: |
           mkdir -p pr-build
           cp build/code.ino.bin pr-build/aquasensys-firmware-test.bin
+          # The complete 4 MB image, for a USB flash at 0x0 (as in the releases)
+          cp build/code.ino.merged.bin pr-build/aquasensys-full-test.bin
           printf '%s' "${{ steps.version.outputs.version }}" > code/sd/ui_version.txt
           (cd code/sd && zip -q -0 -r ../../pr-build/sd-assets.zip . --exclude='config.json')
 

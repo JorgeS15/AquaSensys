@@ -1,0 +1,395 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AquaSensys - Settings</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0F2A32">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" type="text/css" href="style.css">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+  <div class="topnav">
+    <h1><i class="fas fa-tint" aria-hidden="true"></i> <span id="deviceName">AquaSensys</span></h1>
+    <nav class="nav-right">
+      <a href="/"><i class="fas fa-th-large" aria-hidden="true"></i> <span data-i18n="dashboard">Dashboard</span></a>
+      <a href="/diagnostics.html"><i class="fas fa-wave-square" aria-hidden="true"></i> <span data-i18n="diagnostics">Diagnostics</span></a>
+      <a href="/settings.html" class="active" aria-current="page"><i class="fas fa-sliders-h" aria-hidden="true"></i> <span data-i18n="settings">Settings</span></a>
+      <div class="language-selector">
+        <label for="languageSelector" data-i18n="language">Language</label>
+        <select id="languageSelector" onchange="changeLanguage(this.value)">
+          <option value="en" data-i18n="english">English</option>
+          <option value="pt" data-i18n="portuguese">Portuguese</option>
+        </select>
+      </div>
+      <div class="wifi-status offline" id="wifiStatus" role="status">
+        <i class="fas fa-wifi" aria-hidden="true"></i> <span id="ipAddress" data-i18n="connecting">Connecting...</span>
+      </div>
+    </nav>
+  </div>
+
+  <main class="content">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow" data-i18n="settingsEyebrow">Device configuration</p>
+        <h1 data-i18n="settings">Settings</h1>
+      </div>
+    </div>
+
+    <div class="settings-grid">
+      <div class="settings-card">
+        <h2><i class="fas fa-wifi" aria-hidden="true"></i> <span data-i18n="networkSettings">Network Settings</span></h2>
+        <p class="card-desc" data-i18n="wifiDesc">The device reconnects after saving.</p>
+        <form id="wifiForm">
+          <div class="form-group">
+            <label for="wifi_ssid" data-i18n="wifiSsid">WiFi SSID:</label>
+            <input type="text" id="wifi_ssid" name="wifi_ssid" autocomplete="off" required>
+          </div>
+          <div class="form-group">
+            <label for="wifi_password" data-i18n="wifiPassword">WiFi Password:</label>
+            <input type="password" id="wifi_password" name="wifi_password" autocomplete="new-password">
+            <small data-i18n="leaveBlankPassword">Leave blank to keep current password</small>
+          </div>
+          <button type="submit" class="button save-btn" data-i18n="saveNetworkSettings">Save Network Settings</button>
+        </form>
+      </div>
+
+      <div class="settings-card">
+        <h2><i class="fas fa-server" aria-hidden="true"></i> <span data-i18n="mqttSettings">MQTT Settings</span></h2>
+        <p class="card-desc" data-i18n="mqttDesc">Integration with Home Assistant and other systems.</p>
+        <form id="mqttForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="mqtt_server" data-i18n="mqttServerLabel">Server</label>
+              <input type="text" id="mqtt_server" name="mqtt_server" required>
+            </div>
+            <div class="form-group narrow">
+              <label for="mqtt_port" data-i18n="mqttPortLabel">Port</label>
+              <input type="number" id="mqtt_port" name="mqtt_port" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="mqtt_user" data-i18n="mqttUserLabel">Username</label>
+              <input type="text" id="mqtt_user" name="mqtt_user" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="mqtt_password" data-i18n="mqttPasswordLabel">Password</label>
+              <input type="password" id="mqtt_password" name="mqtt_password" autocomplete="new-password">
+            </div>
+          </div>
+          <small class="card-desc" style="display: block; margin-top: -10px" data-i18n="leaveBlankPassword">Leave blank to keep current password</small>
+          <button type="submit" class="button save-btn" data-i18n="saveMqttSettings">Save MQTT Settings</button>
+        </form>
+      </div>
+
+      <div class="settings-card">
+        <h2><i class="fas fa-microchip" aria-hidden="true"></i> <span data-i18n="deviceSettings">Device Settings</span></h2>
+        <p class="card-desc" data-i18n="deviceDesc">Identity of this unit and its flow sensor.</p>
+        <form id="deviceForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="device_name" data-i18n="deviceNameLabel">Device Name:</label>
+              <input type="text" id="device_name" name="device_name" maxlength="48" placeholder="AquaSensys C3">
+            </div>
+            <div class="form-group">
+              <label for="device_id" data-i18n="deviceIdLabel">Device ID:</label>
+              <input type="text" id="device_id" name="device_id" maxlength="32" pattern="[a-z0-9\-]*" placeholder="aquasensys">
+            </div>
+          </div>
+          <small class="card-desc" style="display: block; margin-top: -10px" data-i18n="deviceIdHelp">Must be different on every unit: it names the MQTT topics and the Home Assistant entities. Lower-case letters, digits and hyphens. Leave blank for the default of the device type. Changing it creates a new device in Home Assistant.</small>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="device_type" data-i18n="deviceTypeLabel">Device Type:</label>
+              <select id="device_type" name="device_type">
+                <option value="C" data-i18n="controllerType">Controller (C)</option>
+                <option value="M" data-i18n="monitorType">Monitor (M)</option>
+              </select>
+              <small data-i18n="deviceTypeHelp">Monitor units only measure — all motor control is disabled. Changing this reboots the device.</small>
+            </div>
+            <div class="form-group">
+              <label for="connection_size" data-i18n="connectionSizeLabel">Water Connection Size:</label>
+              <select id="connection_size" name="connection_size">
+                <option value="3/4" data-i18n="sizeThreeQuarter">3/4&quot; (396 pulses/L)</option>
+                <option value="1" data-i18n="sizeOneInch">1&quot; (480 pulses/L)</option>
+              </select>
+              <small data-i18n="connectionSizeHelp">Selects the flow sensor K-factor. Defaults to 3/4&quot;.</small>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="flow_sensor" data-i18n="flowSensorLabel">Flow sensor</label>
+            <select id="flow_sensor" name="flow_sensor">
+              <option value="yf_b" data-i18n="flowSensorYfb">YF-B series (3/4&quot; or 1&quot;)</option>
+              <option value="seeed_g34" data-i18n="flowSensorSeeed">Seeed Studio G3/4</option>
+            </select>
+          </div>
+          <details class="advanced">
+            <summary data-i18n="flowAdvanced">Flow sensor calibration (advanced)</summary>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="flow_k_factor" data-i18n="flowKFactor">Flow K-factor (0 = use size default):</label>
+                <input type="number" id="flow_k_factor" name="flow_k_factor" step="0.01" min="0">
+                <small data-i18n="flowKFactorHelp">From F = K &times; Q + offset, printed on the sensor body. 3/4&quot; = 6.6, 1&quot; = 8.</small>
+              </div>
+              <div class="form-group">
+                <label for="flow_k_offset" data-i18n="flowKOffset">Flow K-offset (Hz):</label>
+                <input type="number" id="flow_k_offset" name="flow_k_offset" step="0.01">
+                <small data-i18n="flowKOffsetHelp">The constant term in F = K &times; Q + offset. Only used when a K-factor is set.</small>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="max_flow_lpm" data-i18n="maxFlow">Maximum plausible flow (L/min):</label>
+                <input type="number" id="max_flow_lpm" name="max_flow_lpm" step="1" min="1" data-qty="f" data-dec="0">
+                <small data-i18n="maxFlowHelp">Readings above this are discarded as electrical noise.</small>
+              </div>
+            </div>
+          </details>
+          <button type="submit" class="button save-btn" data-i18n="saveDeviceSettings">Save Device Settings</button>
+        </form>
+      </div>
+
+      <div class="settings-card">
+        <h2><i class="fas fa-tachometer-alt" aria-hidden="true"></i> <span data-i18n="pressureSensors">Pressure Sensors</span></h2>
+        <p class="card-desc" data-i18n="sensorsDesc">Sensor 1 sits on the mains, before the filter. Sensor 2 (optional) sits after the filter.</p>
+        <form id="sensorsForm">
+          <div class="form-group">
+            <label for="pressure_sensor" data-i18n="pressureSensorLabel">Sensor type</label>
+            <select id="pressure_sensor" name="pressure_sensor">
+              <option value="fafeicy_5bar" data-i18n="sensorFafeicy">Fafeicy 0–5 bar (0.5–4.5 V)</option>
+              <option value="seeed_12bar" data-i18n="sensorSeeed">Seeed Studio 0–12 bar (0.5–4.5 V)</option>
+            </select>
+            <small data-i18n="pressureSensorHelp">Sets how the sensor voltage is turned into pressure. After swapping sensors, recalibrate zero in Diagnostics with the system depressurised.</small>
+          </div>
+          <fieldset class="choice-group">
+            <legend data-i18n="sensorCount">Installed sensors</legend>
+            <label class="choice">
+              <input type="radio" name="dual_pressure_sensors" value="false" checked>
+              <div><strong data-i18n="oneSensor">1 sensor</strong><span data-i18n="oneSensorDesc">Mains pressure only</span></div>
+            </label>
+            <label class="choice">
+              <input type="radio" name="dual_pressure_sensors" value="true">
+              <div><strong data-i18n="twoSensors">2 sensors</strong><span data-i18n="twoSensorsDesc">Before and after the filter, with pressure drop</span></div>
+            </label>
+          </fieldset>
+          <div id="filterAlarmGroup">
+            <div class="form-group">
+              <label class="check-row" for="filter_alarm_enabled">
+                <input type="checkbox" id="filter_alarm_enabled" name="filter_alarm_enabled">
+                <span><strong data-i18n="filterAlarmLabel">Clogged filter alarm</strong>
+                <small data-i18n="filterAlarmHelp">Warns on the dashboard and in Home Assistant when the drop across the filter gets too high.</small></span>
+              </label>
+            </div>
+            <div id="filterAlarmFields">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="filter_dp_warning" data-i18n="filterDpWarningLabel">Alarm above (bar of drop)</label>
+                  <input type="number" id="filter_dp_warning" name="filter_dp_warning" step="0.05" min="0.05" data-qty="p" data-dec="2">
+                </div>
+                <div class="form-group">
+                  <label for="filter_min_flow_lpm" data-i18n="filterMinFlowLabel">Only with flow above (L/min)</label>
+                  <input type="number" id="filter_min_flow_lpm" name="filter_min_flow_lpm" step="0.5" min="0" data-qty="f" data-dec="1">
+                </div>
+                <div class="form-group">
+                  <label for="filter_alarm_delay_s" data-i18n="filterDelayLabel">For at least (s)</label>
+                  <input type="number" id="filter_alarm_delay_s" name="filter_alarm_delay_s" step="5" min="0" max="3600">
+                </div>
+              </div>
+              <small class="card-desc" style="display: block; margin-top: -10px" data-i18n="filterMinFlowHelp">The drop must stay above the limit, with water flowing, for this long before the alarm fires, so short pressure spikes are ignored. It clears after the same time back below the limit.</small>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top: 18px">
+            <label class="check-row" for="check_sensor_supply">
+              <input type="checkbox" id="check_sensor_supply" name="check_sensor_supply">
+              <span><strong data-i18n="checkSupplyLabel">Watch the 5 V supply of the sensors</strong>
+              <small data-i18n="checkSupplyHelp">Stops the pump when the supply of the external sensors drops, because the pressure reading can no longer be trusted.</small></span>
+            </label>
+          </div>
+          <button type="submit" class="button save-btn" style="margin-top: 18px" data-i18n="saveSensors">Save sensors</button>
+        </form>
+      </div>
+
+      <div class="settings-card hidden" id="motorCard">
+        <h2><i class="fas fa-bolt" aria-hidden="true"></i> <span data-i18n="motorSettings">Motor</span></h2>
+        <p class="card-desc" data-i18n="motorDesc">Start and protection of the pump motor, done by the Control Board C3.</p>
+        <form id="motorForm">
+          <div class="form-group">
+            <label for="motor_rated_current" data-i18n="motor_rated_current_l">Motor rated current (A)</label>
+            <input type="number" id="motor_rated_current" name="motor_rated_current" step="0.1" min="0.3" max="5" required>
+            <small data-i18n="ratedHelp">The value on the motor's plate for the connection used (star or delta). The overload protection depends on it.</small>
+          </div>
+          <div class="form-row">
+              <div class="form-group">
+                <label for="ramp_time_s" data-i18n="ramp_time_s_l">Start ramp (s)</label>
+                <input type="number" id="ramp_time_s" name="ramp_time_s" step="0.1" min="0.2" max="10" required>
+              </div>
+              <div class="form-group">
+                <label for="ramp_max_s" data-i18n="ramp_max_s_l">Longest start (s)</label>
+                <input type="number" id="ramp_max_s" name="ramp_max_s" step="0.1" min="0.7" max="15" required>
+                <small data-i18n="rampMaxHelp">The pump stops with a fault if it is not at full speed by then. Longer starts heat the triacs more.</small>
+              </div>
+          </div>
+          <div class="form-group">
+            <label class="check-row" for="auto_resume">
+              <input type="checkbox" id="auto_resume" name="auto_resume">
+              <span><strong data-i18n="autoResumeLabel">Resume after a power cut</strong>
+              <small data-i18n="autoResumeHelp">The main switch comes back on by itself when power returns, if it was on. After a fault it always stays off.</small></span>
+            </label>
+          </div>
+          <details class="advanced">
+            <summary data-i18n="motorAdvanced">Protection and calibration (advanced)</summary>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ramp_start_angle" data-i18n="ramp_start_angle_l">Starting angle (degrees)</label>
+                <input type="number" id="ramp_start_angle" name="ramp_start_angle" step="1" min="60" max="140" required>
+                <small data-i18n="angleHelp">Higher starts softer.</small>
+              </div>
+              <div class="form-group">
+                <label for="ramp_current_limit" data-i18n="ramp_current_limit_l">Current limit in the ramp (A, 0 = 2.5 times the rated current)</label>
+                <input type="number" id="ramp_current_limit" name="ramp_current_limit" step="0.5" min="0" max="50" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="overload_class_s" data-i18n="overload_class_s_l">Overload class (s)</label>
+                <input type="number" id="overload_class_s" name="overload_class_s" step="1" min="1" max="20" required>
+                <small data-i18n="classHelp">Lower trips sooner.</small>
+              </div>
+              <div class="form-group">
+                <label for="max_phase_imbalance_pct" data-i18n="max_phase_imbalance_pct_l">Largest phase imbalance (%, 0 = off)</label>
+                <input type="number" id="max_phase_imbalance_pct" name="max_phase_imbalance_pct" step="1" min="0" max="100" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="voltage_min" data-i18n="voltage_min_l">Lowest voltage (V, phase to neutral)</label>
+                <input type="number" id="voltage_min" name="voltage_min" step="1" min="90" max="250" required>
+              </div>
+              <div class="form-group">
+                <label for="voltage_max" data-i18n="voltage_max_l">Highest voltage (V, phase to neutral)</label>
+                <input type="number" id="voltage_max" name="voltage_max" step="1" min="150" max="280" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="phase_order" data-i18n="phaseOrderLabel">Phase order</label>
+                <select id="phase_order" name="phase_order">
+                  <option value="any" data-i18n="phaseOrderAny">Any (not checked)</option>
+                  <option value="L1L2L3">L1 L2 L3</option>
+                  <option value="L1L3L2">L1 L3 L2</option>
+                </select>
+                <small data-i18n="phaseOrderHelp">Once the pump turns the right way, choose the order shown in Diagnostics: swapped phases will then stop it from starting backwards.</small>
+              </div>
+              <div class="form-group">
+                <label for="current_sensor" data-i18n="currentSensorLabel">Current sensors on the C3</label>
+                <select id="current_sensor" name="current_sensor">
+                  <option value="acs725_20a">ACS725 20 A</option>
+                  <option value="acs725_30a">ACS725 30 A</option>
+                </select>
+                <small data-i18n="currentSensorHelp">Must match the parts fitted, or the current reads wrong and the protection with it.</small>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="voltage_gain" data-i18n="voltage_gain_l">Voltage correction</label>
+                <input type="number" id="voltage_gain" name="voltage_gain" step="0.001" min="0.7" max="1.3" required>
+                <small data-i18n="gainHelp">Voltage on a multimeter divided by the voltage in Diagnostics.</small>
+              </div>
+              <div class="form-group">
+                <label for="phase_shift_deg" data-i18n="phase_shift_deg_l">Phase correction (degrees)</label>
+                <input type="number" id="phase_shift_deg" name="phase_shift_deg" step="0.5" min="-30" max="30" required>
+                <small data-i18n="shiftHelp">Delay of the voltage transformers. Measure it with an oscilloscope before the first start.</small>
+              </div>
+            </div>
+          </details>
+          <button type="submit" class="button save-btn" data-i18n="saveMotor">Save motor</button>
+        </form>
+      </div>
+
+      <div class="settings-card">
+        <h2><i class="fas fa-sliders-h" aria-hidden="true"></i> <span data-i18n="systemParameters">System Parameters</span></h2>
+        <p class="card-desc" data-i18n="paramsDesc">The pump starts below the minimum and stops above the maximum.</p>
+        <form id="paramsForm">
+          <div class="form-group">
+            <label for="units" data-i18n="unitsLabel">Units:</label>
+            <select id="units" name="units">
+              <option value="metric" data-i18n="unitsMetric">Metric (bar, L/min)</option>
+              <option value="imperial" data-i18n="unitsImperial">Imperial (psi, US gal/min)</option>
+            </select>
+            <small data-i18n="unitsHelp">Only changes what the web interface shows. Home Assistant keeps receiving bar and L/min and converts them itself.</small>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="min_pressure" data-i18n="minPressureBar">Minimum Pressure (bar):</label>
+              <input type="number" id="min_pressure" name="min_pressure" step="0.1" min="1" required data-qty="p" data-dec="1">
+            </div>
+            <div class="form-group">
+              <label for="max_pressure" data-i18n="maxPressureBar">Maximum Pressure (bar):</label>
+              <input type="number" id="max_pressure" name="max_pressure" step="0.1" required data-qty="p" data-dec="1">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="pressure_offset" data-i18n="pressureOffset">Pressure Offset (bar):</label>
+              <input type="number" id="pressure_offset" name="pressure_offset" step="0.01" required data-qty="p" data-dec="2">
+            </div>
+            <div class="form-group">
+              <label for="temp_offset" data-i18n="tempOffset">Water Temperature Offset (°C):</label>
+              <input type="number" id="temp_offset" name="temp_offset" step="0.01" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="log_interval_minutes" data-i18n="logInterval">Log Interval (min):</label>
+              <input type="number" id="log_interval_minutes" name="log_interval_minutes" min="0" max="1440" step="1" required>
+              <small data-i18n="logIntervalHelp">How often readings are written to the SD card. 0 turns logging off.</small>
+            </div>
+            <div class="form-group">
+              <label for="update_check_hours" data-i18n="updateCheckHours">Check for Updates Every (h):</label>
+              <input type="number" id="update_check_hours" name="update_check_hours" min="0" max="720" step="1" required>
+              <small data-i18n="updateCheckHoursHelp">0 checks only when you press "Check for updates". Nothing is installed without you.</small>
+            </div>
+          </div>
+          <button type="submit" class="button save-btn" data-i18n="saveParameters">Save Parameters</button>
+        </form>
+      </div>
+
+      <div class="settings-card system-actions">
+        <h2><i class="fas fa-tools" aria-hidden="true"></i> <span data-i18n="systemActions">System Actions</span></h2>
+        <p class="card-desc" data-i18n="systemActionsDesc">Firmware, files and restart.</p>
+        <div class="action-list">
+          <a href="/update" class="action-link">
+            <i class="fas fa-download" aria-hidden="true"></i>
+            <span class="grow" data-i18n="firmwareUpdate">Firmware Update</span>
+            <i class="fas fa-chevron-right chev" aria-hidden="true"></i>
+          </a>
+          <a href="/upload" class="action-link">
+            <i class="fas fa-upload" aria-hidden="true"></i>
+            <span class="grow" data-i18n="fileUpload">File Upload</span>
+            <i class="fas fa-chevron-right chev" aria-hidden="true"></i>
+          </a>
+          <a href="/debug" class="action-link">
+            <i class="fas fa-bug" aria-hidden="true"></i>
+            <span class="grow" data-i18n="systemDebug">System Debug</span>
+            <i class="fas fa-chevron-right chev" aria-hidden="true"></i>
+          </a>
+        </div>
+        <div class="action-buttons">
+          <button type="button" id="rebootBtn" class="button outline">
+            <i class="fas fa-undo" aria-hidden="true"></i> <span data-i18n="rebootDevice">Reboot Device</span>
+          </button>
+          <button type="button" id="factoryResetBtn" class="button destructive">
+            <i class="fas fa-trash" aria-hidden="true"></i> <span data-i18n="factoryReset">Factory Reset</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="translations.js"></script>
+  <script src="language.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

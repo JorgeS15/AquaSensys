@@ -83,6 +83,9 @@ With the C3 connected the Monitor Board's jack stays **empty**: the C3 powers it
    no gap, and the stop. Pull the ribbon cable during a run: everything must go off.
 6. Cut the mains while the lamps are on, wait, and restore it: it must resume. Repeat
    with a cut of about half a second and note what it does.
+   Measure how long the relays take to open after the coil is switched off. It must be
+   well under `RELAY_OPEN_MS` (40 ms) in `soft_starter.c`; shorten that if it can be,
+   because a jammed 5 A motor heats the triacs close to their limit in that time.
 7. The 1.5 A motor: rated current from its plate, short runs, measure the start
    current, triac and snubber temperature. The triac limits in `soft_starter.c` (40 J to
    trip, 15 J to restart) come from a simulation: correct them with what you measure. Then set `phase_order`.

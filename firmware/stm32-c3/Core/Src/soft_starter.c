@@ -7,7 +7,9 @@
 #define FULL_ANGLE_DEG      25u     /* below this the triacs conduct all the time anyway */
 #define SETTLE_MS           150u
 #define RELAY_CLOSE_MS      100u    /* HF115F: 15 ms, plus bounce and margin */
-#define RELAY_OPEN_MS       60u     /* HF115F: 8 ms, plus margin */
+/* HF115F: 8 ms, more with the diode across the coil: to be measured. Too short
+ * lets the relays arc, too long overheats the triacs if the motor is jammed. */
+#define RELAY_OPEN_MS       40u
 #define RUN_GRACE_MS        60u     /* RMS window after the triacs let go */
 #define OFF_BLANK_MS        100u
 #define OFF_MAX_MS          600u

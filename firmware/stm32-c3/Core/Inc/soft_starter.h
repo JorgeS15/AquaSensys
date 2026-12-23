@@ -3,7 +3,7 @@
  * relays, and stops it on a command or a fault. One call per millisecond.
  *
  * Anything that goes wrong ends in AQS_STATE_FAULT with every output off: at
- * once, or after 60 ms in which the triacs take the current over from the relays
+ * once, or after 40 ms in which the triacs take the current over from the relays
  * so that they do not open under load. A fault that puts the control itself in
  * doubt always cuts at once. From there
  * only CLEAR_FAULT leaves it. Nothing in here starts the motor except

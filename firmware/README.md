@@ -1,0 +1,82 @@
+# AquaSensys v4 firmware
+
+For the Monitor Board v4.8.7 (ESP32-WROOM-32E) and the Control Board C3 v4.8.4
+(STM32G031K8T6). The v3 firmware stays in `code/`.
+
+> **Nothing here has run on hardware.** The control code passes its tests against
+> a simulated motor, and both firmwares compile. Follow the bench checklist below
+> before connecting a pump. The C3 carries 400 V.
+
+| Folder | What it is |
+|---|---|
+| `esp32-m/` | Monitor Board, ESP-IDF 6.1: sensors, web, MQTT, microSD, updates |
+| `esp32-m/components/pump_logic/` | When the pump runs, and the ESP32 side of the link |
+| `esp32-m/sd/` | Web UI, goes on the microSD card |
+| `stm32-c3/` | Control Board: soft start, relays, motor protection |
+| `shared/` | The serial protocol, compiled into both |
+| `tests/` | Runs the real control code on a PC with a simulated motor |
+
+## Building
+
+```sh
+cd firmware/stm32-c3 && cmake --preset release && cmake --build --preset release
+cd ../esp32-m && idf.py build                  # the C3 image goes inside this one
+cd ../tests && cmake -S . -B build && cmake --build build && ctest --test-dir build
+```
+
+`stm32-c3` opens in STM32CubeIDE, or VS Code with the STM32Cube extension, as a CMake
+project. It uses ST's low-layer drivers, fetched from ST's repositories. There is no
+CubeMX `.ioc` file: the pins and timers are set in `Core/Src/board.c`.
+
+GitHub Actions builds all of it (`build-v4.yml`). The artifact
+`aquasensys-v4-test-build` has the firmware for an update (`aquasensys-m.bin`), the
+full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and the web UI.
+
+## How it behaves
+
+- The main switch arms the pump. Any fault switches it off, and only switching it on
+  again clears the fault. After a restart it stays off, unless `auto_resume` is on.
+- The ENABLE line (GPIO25) and a heartbeat on the serial link must both be there for
+  the C3 to drive the motor. If either goes, the C3 stops the motor by itself.
+- The C3 stores no settings. The ESP32 sends them, so every C3 runs the same image.
+- The C3 firmware travels inside the ESP32's. When the versions differ and the main
+  switch is off, the ESP32 programs the C3.
+- OUT1, OUT2 and the relay have no function yet and stay off.
+
+## Differences from v3
+
+- `max_current`, `max_phase_imbalance`, the `current_offset_*` keys and
+  `flow_debounce_us` are gone. The motor settings replace them (see `main/config.hpp`),
+  and the C3 finds the zero of the current sensors by itself.
+- `min_pressure` must be at least 1 bar: below that the pump is in fault.
+- The 12 bar sensor is read as 0.5 to 4.5 V over its range. v3 uses a different slope.
+- Uploads send the file as the request body, not as a form.
+- `config.json` is not served over HTTP, because it holds the passwords.
+- In Home Assistant the error is a read-only sensor. Switching the main switch on
+  clears it.
+
+## Bench checklist
+
+With the C3 connected the Monitor Board's jack stays **empty**: the C3 powers it.
+
+1. Monitor Board alone, 5 V jack: flash, `/selftest`, sensors, microSD, Wi-Fi.
+2. Both boards, **no mains**, 5 V from a bench supply on the C3: the C3 gets
+   programmed and shows as connected in Diagnostics. A brand-new STM32 may need its
+   first programming over SWD.
+3. Mains, no motor, through an isolation transformer or RCD and a small breaker:
+   compare voltages with a multimeter and set `voltage_gain`. Check the frequency.
+4. Measure the delay of the ZMPT transformers with an oscilloscope (differential
+   probe) and set `phase_shift_deg`.
+5. Three lamps in star instead of the motor: watch the ramp, the relays closing with
+   no gap, and the stop. Pull the ribbon cable during a run: everything must go off.
+6. The 1.5 A motor: rated current from its plate, short runs, measure the start
+   current, triac and snubber temperature. Then set `phase_order`.
+7. Trip each protection on purpose once: a phase missing, dry run, blocked supply.
+8. Only then a larger motor. Above about 14 A RMS the 20 A sensors saturate; for
+   motors near 5 A fit the 30 A version and set `current_sensor`.
+
+## Releases
+
+Not published yet. The updater only looks at tags `v4.*`, with the assets
+`aquasensys-v4-m-*.bin` and `sd-assets-v4.zip`. **A v4 release must be marked as a
+pre-release, never "latest"**: units on v3 install whatever is latest.

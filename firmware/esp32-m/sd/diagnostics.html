@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AquaSensys - Diagnostics</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0F2A32">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" type="text/css" href="style.css">
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div class="topnav">
+        <h1><i class="fas fa-tint" aria-hidden="true"></i> <span id="deviceName">AquaSensys</span></h1>
+        <nav class="nav-right">
+            <a href="/"><i class="fas fa-th-large" aria-hidden="true"></i> <span data-i18n="dashboard">Dashboard</span></a>
+            <a href="/diagnostics.html" class="active" aria-current="page"><i class="fas fa-wave-square" aria-hidden="true"></i> <span data-i18n="diagnostics">Diagnostics</span></a>
+            <a href="/settings.html"><i class="fas fa-sliders-h" aria-hidden="true"></i> <span data-i18n="settings">Settings</span></a>
+            <div class="language-selector">
+                <label for="languageSelector" data-i18n="language">Language</label>
+                <select id="languageSelector" onchange="changeLanguage(this.value)">
+                    <option value="en" data-i18n="english">English</option>
+                    <option value="pt" data-i18n="portuguese">Portuguese</option>
+                </select>
+            </div>
+            <div class="wifi-status offline" id="wifiStatus" role="status">
+                <i class="fas fa-wifi" aria-hidden="true"></i> <span id="ipAddress" data-i18n="connecting">Connecting...</span>
+            </div>
+        </nav>
+    </div>
+
+    <main class="content">
+        <div class="page-head">
+            <div>
+                <p class="eyebrow" data-i18n="diagEyebrow">Sensors and system</p>
+                <h1 data-i18n="diagnostics">Diagnostics</h1>
+            </div>
+            <p class="meta"><span data-i18n="lastUpdated">Last updated</span>: <span id="lastUpdate" class="mono"><span data-i18n="never">Never</span></span></p>
+        </div>
+
+        <div class="diagnostic-grid">
+            <!-- Motor Current Monitoring -->
+            <section class="diagnostic-card span-all hidden" id="motorSection">
+                <h3><span class="icon-tile amber" aria-hidden="true"><i class="fas fa-bolt"></i></span> <span data-i18n="motorCurrent3Phase">Motor Current (3-Phase)</span></h3>
+
+                <div class="reading-tiles">
+                    <div class="reading-tile">
+                        <span class="reading-label"><span class="phase-indicator phase-l1"></span> <span data-i18n="phaseL1">Phase L1</span></span>
+                        <span class="reading-value"><span id="current_l1">0.00</span> <span class="reading-unit">A</span></span>
+                    </div>
+                    <div class="reading-tile">
+                        <span class="reading-label"><span class="phase-indicator phase-l2"></span> <span data-i18n="phaseL2">Phase L2</span></span>
+                        <span class="reading-value"><span id="current_l2">0.00</span> <span class="reading-unit">A</span></span>
+                    </div>
+                    <div class="reading-tile">
+                        <span class="reading-label"><span class="phase-indicator phase-l3"></span> <span data-i18n="phaseL3">Phase L3</span></span>
+                        <span class="reading-value"><span id="current_l3">0.00</span> <span class="reading-unit">A</span></span>
+                    </div>
+                    <div class="reading-tile dark">
+                        <span class="reading-label"><span data-i18n="totalCurrent">Total Current</span></span>
+                        <span class="reading-value"><span id="current_total">0.00</span> <span class="reading-unit">A</span></span>
+                    </div>
+                </div>
+
+                <div class="reading-tiles" style="margin-top: 14px">
+                    <div class="reading-tile">
+                        <span class="reading-label" data-i18n="voltageL1">Voltage L1</span>
+                        <span class="reading-value"><span id="voltage_l1">--</span> <span class="reading-unit">V</span></span>
+                    </div>
+                    <div class="reading-tile">
+                        <span class="reading-label" data-i18n="voltageL2">Voltage L2</span>
+                        <span class="reading-value"><span id="voltage_l2">--</span> <span class="reading-unit">V</span></span>
+                    </div>
+                    <div class="reading-tile">
+                        <span class="reading-label" data-i18n="voltageL3">Voltage L3</span>
+                        <span class="reading-value"><span id="voltage_l3">--</span> <span class="reading-unit">V</span></span>
+                    </div>
+                    <div class="reading-tile">
+                        <span class="reading-label" data-i18n="mainsFrequency">Mains frequency</span>
+                        <span class="reading-value"><span id="frequency">--</span> <span class="reading-unit">Hz</span></span>
+                    </div>
+                </div>
+
+                <div class="info-strip" style="margin-top: 14px">
+                    <div><div class="label" data-i18n="c3Link">Control Board</div><div class="val" id="c3_online">--</div></div>
+                    <div><div class="label" data-i18n="c3Firmware">C3 firmware</div><div class="val" id="c3_version">--</div></div>
+                    <div><div class="label" data-i18n="motorStateLabel">Motor state</div><div class="val" id="motor_state">--</div></div>
+                    <div><div class="label" data-i18n="phaseOrderLabel">Phase order</div><div class="val" id="phase_order">--</div></div>
+                    <div><div class="label" data-i18n="thermalLoad">Overload</div><div class="val"><span id="overload_pct">--</span> %</div></div>
+                </div>
+                <div id="motorFaultBox" class="cal-status" role="status"></div>
+            </section>
+
+            <!-- Temperature Readings -->
+            <section class="diagnostic-card">
+                <h3><span class="icon-tile warm" aria-hidden="true"><i class="fas fa-thermometer-half"></i></span> <span data-i18n="temperatureSensors">Temperature Sensors</span></h3>
+                <div class="reading-tiles">
+                    <div class="reading-tile">
+                        <span class="reading-label"><span data-i18n="ambientTemp">Ambient Temp</span></span>
+                        <span class="reading-value"><span id="temp_ambient">0.00</span> <span class="reading-unit">°C</span></span>
+                    </div>
+                    <div class="reading-tile">
+                        <span class="reading-label"><span data-i18n="waterTemp">Water Temp</span></span>
+                        <span class="reading-value"><span id="temp_water">0.00</span> <span class="reading-unit">°C</span></span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Pressure Readings -->
+            <section class="diagnostic-card">
+                <h3><span class="icon-tile" aria-hidden="true"><i class="fas fa-tachometer-alt"></i></span> <span data-i18n="pressureSensors">Pressure Sensors</span></h3>
+                <div class="reading-tiles">
+                    <div class="reading-tile">
+                        <span class="reading-label" id="pressureInLabel">—</span>
+                        <span class="reading-value"><span id="pressure_in">0.00</span> <span class="reading-unit">bar</span></span>
+                    </div>
+                    <div class="reading-tile dual-only hidden">
+                        <span class="reading-label" data-i18n="afterFilter">After filter</span>
+                        <span class="reading-value"><span id="pressure_out">0.00</span> <span class="reading-unit">bar</span></span>
+                    </div>
+                    <div class="reading-tile dark dual-only hidden">
+                        <span class="reading-label" data-i18n="pressureDrop">Pressure drop across filter</span>
+                        <span class="reading-value"><span id="pressure_diff">0.00</span> <span class="reading-unit">bar</span></span>
+                    </div>
+                </div>
+
+                <div class="cal-box">
+                    <p><strong data-i18n="important">Important:</strong> <span id="pressureCalHint" data-i18n="pressureAtmospheric">Ensure both inlet and outlet are at atmospheric pressure (0 bar gauge). This will set zero-pressure baseline for both sensors.</span></p>
+                    <div><button type="button" id="calPressureBtn" class="button outline"><i class="fas fa-sliders-h" aria-hidden="true"></i> <span data-i18n="calibratePressureSensors">Calibrate Pressure Sensors</span></button></div>
+                    <div id="pressureCalibrationStatus" class="cal-status" role="status"></div>
+                </div>
+            </section>
+
+            <!-- System Information -->
+            <section class="diagnostic-card span-all">
+                <h3><span class="icon-tile cool" aria-hidden="true"><i class="fas fa-info-circle"></i></span> <span data-i18n="systemInformation">System Information</span></h3>
+                <div class="info-strip">
+                    <div><div class="label" data-i18n="uptime">Uptime</div><div class="val" id="uptime">0s</div></div>
+                    <div><div class="label" data-i18n="freeMemory">Free Memory</div><div class="val"><span id="free_heap">0</span> KB</div></div>
+                    <div><div class="label" data-i18n="wifiSignal">WiFi Signal</div><div class="val"><span id="wifi_rssi">0</span> dBm</div></div>
+                    <div id="motorRuntimeItem" class="hidden"><div class="label" data-i18n="motorRuntime">Motor runtime</div><div class="val" id="motor_runtime">—</div></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script src="translations.js"></script>
+    <script src="language.js"></script>
+    <script>
+        let eventSource;
+        let isConnected = false;
+        let dualPressure = false;
+
+        function connectSSE() {
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            eventSource = new EventSource('/events');
+
+            eventSource.onopen = () => {
+                console.log('SSE connection opened');
+                isConnected = true;
+                updateConnectionStatus(true);
+            };
+
+            eventSource.onerror = (e) => {
+                console.log('SSE error:', e);
+                isConnected = false;
+                updateConnectionStatus(false);
+
+                eventSource.close();
+                setTimeout(connectSSE, 3000);
+            };
+
+            eventSource.addEventListener('diagnostics', (e) => {
+                try {
+                    const data = JSON.parse(e.data);
+                    updateDiagnostics(data);
+                } catch (err) {
+                    console.error('Error parsing diagnostics data:', err);
+                }
+            });
+        }
+
+        function setText(id, value) {
+            document.getElementById(id).textContent = value;
+        }
+
+        // A sensor that can't be read arrives as null; toFixed() on it threw and
+        // aborted the rest of the update. Show a dash for it instead.
+        function fmt(v, decimals) {
+            return (typeof v === 'number' && Number.isFinite(v)) ? v.toFixed(decimals) : '--';
+        }
+
+        function applySensorLayout() {
+            document.querySelectorAll('.dual-only').forEach(el => el.classList.toggle('hidden', !dualPressure));
+            setText('pressureInLabel', i18n(dualPressure ? 'beforeFilter' : 'mainsPressure'));
+            setText('pressureCalHint', i18n(dualPressure ? 'pressureAtmospheric' : 'pressureAtmosphericSingle'));
+        }
+
+        function updateDiagnostics(data) {
+            if (data.current_l1 !== undefined) setText('current_l1', fmt(data.current_l1, 2));
+            if (data.current_l2 !== undefined) setText('current_l2', fmt(data.current_l2, 2));
+            if (data.current_l3 !== undefined) setText('current_l3', fmt(data.current_l3, 2));
+            if (data.current_total !== undefined) setText('current_total', fmt(data.current_total, 2));
+
+            // Only a Controller reports a Control Board
+            const controller = data.c3_online !== undefined;
+            document.getElementById('motorSection').classList.toggle('hidden', !controller);
+            if (controller) {
+                ['l1', 'l2', 'l3'].forEach(p => setText('voltage_' + p, fmt(data['voltage_' + p], 0)));
+                setText('frequency', fmt(data.frequency, 1));
+                setText('c3_online', i18n(data.c3_online ? 'c3Online' : 'c3Offline'));
+                setText('c3_version', data.c3_update === 'running' ? i18n('c3Updating') : data.c3_version || '--');
+                setText('motor_state', data.c3_online ? i18n('state_' + data.motor_state) : '--');
+                setText('phase_order', data.phase_order || '--');
+                setText('overload_pct', data.c3_online ? data.overload_pct : '--');
+                const box = document.getElementById('motorFaultBox');
+                const why = (data.motor_faults || []).map(f => i18n('c3_' + f));
+                if (data.c3_update === 'failed') why.push(i18n('c3UpdateFailed') + ' ' + (data.c3_update_error || ''));
+                box.style.display = why.length ? 'block' : 'none';
+                box.textContent = why.join(' · ');
+            }
+
+            if (data.temp_ambient !== undefined) setText('temp_ambient', fmt(data.temp_ambient, 2));
+            if (data.temp_water !== undefined) setText('temp_water', fmt(data.temp_water, 2));
+
+            if (data.dual_pressure !== undefined && data.dual_pressure !== dualPressure) {
+                dualPressure = data.dual_pressure;
+                applySensorLayout();
+            }
+            if (data.pressure_in !== undefined) setText('pressure_in', fmt(data.pressure_in, 2));
+            if (data.pressure_out !== undefined) setText('pressure_out', fmt(data.pressure_out, 2));
+            if (data.pressure_in !== undefined && data.pressure_out !== undefined) {
+                const bothRead = [data.pressure_in, data.pressure_out].every(v => typeof v === 'number' && Number.isFinite(v));
+                setText('pressure_diff', bothRead ? (data.pressure_in - data.pressure_out).toFixed(2) : '--');
+            }
+
+            if (data.uptime !== undefined) setText('uptime', formatUptime(data.uptime));
+            if (data.free_heap !== undefined) setText('free_heap', (data.free_heap / 1024).toFixed(1));
+            if (data.wifi_rssi !== undefined) setText('wifi_rssi', data.wifi_rssi);
+            if (data.motor_runtime_s !== undefined) {
+                document.getElementById('motorRuntimeItem').classList.remove('hidden');
+                setText('motor_runtime', formatUptime(data.motor_runtime_s));
+            }
+
+            setText('lastUpdate', new Date().toLocaleTimeString());
+        }
+
+        function formatUptime(seconds) {
+            const days = Math.floor(seconds / 86400);
+            const hours = Math.floor((seconds % 86400) / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = seconds % 60;
+
+            let result = '';
+            if (days > 0) result += days + 'd ';
+            if (hours > 0) result += hours + 'h ';
+            if (minutes > 0) result += minutes + 'm ';
+            result += secs + 's';
+
+            return result;
+        }
+
+        function updateConnectionStatus(connected) {
+            const status = document.getElementById('wifiStatus');
+            status.classList.toggle('offline', !connected);
+            status.querySelector('i').className = connected ? 'fas fa-wifi' : 'fas fa-exclamation-circle';
+            setText('ipAddress', connected ? window.location.hostname : i18n('disconnected'));
+        }
+
+        function showCalStatus(div, html) {
+            div.style.display = 'block';
+            div.innerHTML = html;
+        }
+
+        // Calibrate pressure sensors
+        async function calibratePressureSensors(button) {
+            const statusDiv = document.getElementById('pressureCalibrationStatus');
+
+            showCalStatus(statusDiv, `<i class="fas fa-spinner fa-spin"></i> ${i18n('calibratingPressure')}`);
+            button.disabled = true;
+
+            try {
+                const response = await fetch('/api/calibrate-pressure', {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    const outletLine = dualPressure
+                        ? ` | ${i18n('outletOffset')}: ${fmt(data.offset_out, 3)} bar`
+                        : '';
+                    showCalStatus(statusDiv, `
+                        <i class="fas fa-check-circle"></i> <strong>${i18n('calibrationSuccessful')}</strong><br>
+                        <small class="mono">${i18n('inletOffset')}: ${fmt(data.offset_in, 3)} bar${outletLine}</small>
+                    `);
+
+                    setTimeout(() => {
+                        statusDiv.style.display = 'none';
+                    }, 10000);
+                } else {
+                    showCalStatus(statusDiv, `
+                        <i class="fas fa-exclamation-triangle"></i> <strong>${i18n('calibrationFailed')}</strong><br>
+                        <small>${data.error || 'Unknown error'}</small>
+                    `);
+                }
+            } catch (error) {
+                showCalStatus(statusDiv, `<i class="fas fa-times-circle"></i> <strong>Error:</strong> ${error.message}`);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        // Initialize when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof initializeLanguage === 'function') {
+                initializeLanguage();
+            }
+
+            applySensorLayout();
+            document.addEventListener('languagechanged', applySensorLayout);
+
+            // Header shows which unit this is ("AquaSensys C3" / "AquaSensys M")
+            fetch('/api/device')
+                .then(r => r.ok ? r.json() : null)
+                .then(d => {
+                    const name = d && (d.display_name || d.name);
+                    if (name) setText('deviceName', name);
+                })
+                .catch(() => {});
+
+            // Read the sensor layout right away instead of waiting for the first SSE push
+            fetch('/api/config')
+                .then(r => r.ok ? r.json() : null)
+                .then(cfg => {
+                    if (cfg && typeof cfg.dual_pressure_sensors === 'boolean') {
+                        dualPressure = cfg.dual_pressure_sensors;
+                        applySensorLayout();
+                    }
+                })
+                .catch(() => {});
+
+            const calPressureBtn = document.getElementById('calPressureBtn');
+            calPressureBtn.addEventListener('click', () => calibratePressureSensors(calPressureBtn));
+
+            connectSSE();
+        });
+    </script>
+</body>
+</html>

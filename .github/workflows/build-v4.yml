@@ -1,0 +1,88 @@
+name: Build v4 firmware
+
+# The v4 firmware (firmware/): host tests, then the C3 (STM32), then the Monitor
+# Board (ESP32) with the C3 image inside. Compiles only: it publishes no release,
+# because units on v3 follow the repository's "latest" release.
+on:
+  push:
+    branches: [v4]
+    paths: ['firmware/**', '.github/workflows/build-v4.yml']
+  pull_request:
+    paths: ['firmware/**', '.github/workflows/build-v4.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulated motor and configuration tests
+        run: |
+          cmake -S firmware/tests -B build-tests
+          cmake --build build-tests -j"$(nproc)"
+          ctest --test-dir build-tests --output-on-failure
+
+  control-board:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Arm compiler
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build
+      - name: Build
+        working-directory: firmware/stm32-c3
+        run: cmake --preset release && cmake --build --preset release
+      - name: Check the image header
+        # The ESP32 looks for it there before it writes the image to a C3
+        run: test "$(dd if=firmware/stm32-c3/build/aquasensys-c3.bin bs=1 skip=192 count=4 status=none)" = AQC3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aquasensys-c3
+          path: |
+            firmware/stm32-c3/build/aquasensys-c3.bin
+            firmware/stm32-c3/build/aquasensys-c3
+          if-no-files-found: error
+
+  monitor-board:
+    needs: control-board
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: aquasensys-c3
+          path: firmware/stm32-c3/build
+      - name: Build
+        working-directory: firmware/esp32-m
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py build
+          idf.py size
+          (cd build && esptool --chip esp32 merge-bin -o aquasensys-m-full.bin @flash_args)
+      - name: Package
+        run: |
+          mkdir -p out
+          cp firmware/esp32-m/build/aquasensys-m.bin firmware/esp32-m/build/aquasensys-m-full.bin out/
+          version=$(grep -oP '(?<=PROJECT_VER ")[\d.]+' firmware/esp32-m/CMakeLists.txt)
+          printf '%s' "$version" > firmware/esp32-m/sd/ui_version.txt
+          python3 - <<'PY'
+          import pathlib, zipfile
+          with zipfile.ZipFile('out/sd-assets-v4.zip', 'w', zipfile.ZIP_STORED) as z:
+              for f in sorted(pathlib.Path('firmware/esp32-m/sd').iterdir()):
+                  if f.name != 'config.json':
+                      z.write(f, f.name)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aquasensys-v4-test-build
+          path: out/
+          if-no-files-found: error
+          retention-days: 30

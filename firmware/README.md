@@ -21,7 +21,7 @@ For the Monitor Board v4.8.7 (ESP32-WROOM-32E) and the Control Board C3 v4.8.4
 ```sh
 cd firmware/stm32-c3 && cmake --preset release && cmake --build --preset release
 cd ../esp32-m && idf.py build                  # the C3 image goes inside this one
-cd ../tests && cmake -S . -B build && cmake --build build && ctest --test-dir build
+cd ../tests && cmake -S . -B build && cmake --build build && ctest --test-dir build -j4
 ```
 
 `stm32-c3` opens in STM32CubeIDE, or VS Code with the STM32Cube extension, as a CMake
@@ -35,7 +35,12 @@ full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and th
 ## How it behaves
 
 - The main switch arms the pump. Any fault switches it off, and only switching it on
-  again clears the fault. After a restart it stays off, unless `auto_resume` is on.
+  again clears the fault.
+- After a power cut the main switch comes back on by itself if it was on
+  (`auto_resume`, on by default), about 10 seconds after power returns and only if the
+  sensors read well and the C3 reports no fault. After a crash, a brownout or a fault it
+  stays off. A dip too short to restart the unit but long enough to trip the C3 (over
+  about 0.2 s) counts as a fault.
 - The ENABLE line (GPIO25) and a heartbeat on the serial link must both be there for
   the C3 to drive the motor. If either goes, the C3 stops the motor by itself.
 - The C3 stores no settings. The ESP32 sends them, so every C3 runs the same image.
@@ -69,10 +74,12 @@ With the C3 connected the Monitor Board's jack stays **empty**: the C3 powers it
    probe) and set `phase_shift_deg`.
 5. Three lamps in star instead of the motor: watch the ramp, the relays closing with
    no gap, and the stop. Pull the ribbon cable during a run: everything must go off.
-6. The 1.5 A motor: rated current from its plate, short runs, measure the start
+6. Cut the mains while the lamps are on, wait, and restore it: it must resume. Repeat
+   with a cut of about half a second and note what it does.
+7. The 1.5 A motor: rated current from its plate, short runs, measure the start
    current, triac and snubber temperature. Then set `phase_order`.
-7. Trip each protection on purpose once: a phase missing, dry run, blocked supply.
-8. Only then a larger motor. Above about 14 A RMS the 20 A sensors saturate; for
+8. Trip each protection on purpose once: a phase missing, dry run, blocked supply.
+9. Only then a larger motor. Above about 14 A RMS the 20 A sensors saturate; for
    motors near 5 A fit the 30 A version and set `current_sensor`.
 
 ## Releases

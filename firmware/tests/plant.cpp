@@ -43,6 +43,10 @@ void Plant::step_50us()
             closed[k] = (triac_on[k] || relay[k]) && motor_connected && open_phase != k;
             if (closed[k]) n++;
         }
+        // No neutral: what flows in through some phases flows out through the others
+        double excess = 0;
+        for (int k = 0; k < 3; k++) if (closed[k]) excess += i[k];
+        for (int k = 0; k < 3; k++) if (closed[k]) i[k] -= excess / n;
         double drop[3];
         for (int k = 0; k < 3; k++) {
             drop[k] = v[k] * (1 - speed * 5 / 6.0) - r * i[k];
@@ -56,7 +60,9 @@ void Plant::step_50us()
             }
             const double before = i[k];
             i[k] += (drop[k] - sum / n) / l * dt;
-            if (!gate[k] && !relay[k] && before * i[k] <= 0) {
+            // Lets go at zero, or where it fades below what holds a triac on
+            const bool fading = std::fabs(i[k]) < 0.005 && std::fabs(i[k]) < std::fabs(before);
+            if (!gate[k] && !relay[k] && (before * i[k] <= 0 || fading)) {
                 i[k] = 0;
                 triac_on[k] = false;
             }

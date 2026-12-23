@@ -40,6 +40,6 @@
   "current_sensor": "acs725_20a",
   "voltage_gain": 1.0,
   "phase_shift_deg": 0.0,
-  "auto_resume": false,
+  "auto_resume": true,
   "config_version": 5
 }

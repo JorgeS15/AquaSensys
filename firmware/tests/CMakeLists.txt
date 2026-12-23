@@ -1,6 +1,6 @@
 # Runs the real C3 firmware (all but the register access) and the real pump
 # logic of the ESP32 on a PC, against a simulated three-phase motor.
-#   cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure
+#   cmake -S . -B build && cmake --build build && ctest --test-dir build -j4 --output-on-failure
 cmake_minimum_required(VERSION 3.22)
 project(aquasensys-tests LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
@@ -19,7 +19,9 @@ add_executable(tests test_main.cpp plant.cpp
   ${LOGIC}/src/c3_link.cpp ${LOGIC}/src/pump_controller.cpp ${LOGIC}/src/pump_system.cpp)
 target_include_directories(tests PRIVATE ${C3}/Inc ../shared ${LOGIC}/include)
 enable_testing()
-add_test(NAME firmware COMMAND tests)
+foreach(part RANGE 1 8)     # in parts, for ctest -j
+  add_test(NAME firmware-${part} COMMAND tests ${part}/8)
+endforeach()
 
 include(FetchContent)
 FetchContent_Declare(arduinojson GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git

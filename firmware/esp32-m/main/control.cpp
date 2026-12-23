@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cmath>
+#include "armed_memory.hpp"
 #include "board.hpp"
 #include "c3_updater.hpp"
 #include "esp_log.h"
@@ -108,6 +109,7 @@ static void task(void *)
 
     bool auto_resume = false, armed_saved = armed_read();
     bool resume_wanted = may_resume && armed_saved;
+    ArmedMemory memory(armed_saved);
     uint32_t edges = 0, seen_reading = 0, last_second = 0, motor_seconds = 0;
     int update_tries = 0;
     C3Update update = c3_image().valid ? C3Update::None : C3Update::NoImage;
@@ -148,26 +150,31 @@ static void task(void *)
         s.pressure = stale ? NAN : r.pressure_in;
         s.flow = stale || !r.flow_valid ? NAN : r.flow;
         s.sensor_supply_ok = r.supply_ok;
+        // Before the tick that may start the motor: the flash is only written with it off
+        const auto quiet = [&] {
+            const C3Link::Phase p = sys.link.phase();
+            return !sys.link.motor_on() && p != C3Link::Phase::Enabling && p != C3Link::Phase::Starting;
+        };
+        if (!resume_wanted && !held) {        // held: an intended restart, which it comes back from too
+            const bool armed = memory.update(sys.pump, sys.link.c3_faults(), now) && auto_resume;
+            if (armed != armed_saved && quiet()) armed_write(armed_saved = armed);
+        }
+
         const PumpFault before = sys.pump.fault();
         sys.tick(s, now);
 
         const C3Link::Phase phase = sys.link.phase();
         const bool motor = sys.link.motor_on();
-        const bool quiet = !motor && phase != C3Link::Phase::Enabling && phase != C3Link::Phase::Starting;
         if (sys.pump.latched() && sys.pump.fault() != before)
             ESP_LOGE(TAG, "pump stopped: %s (C3 faults 0x%04x, link %s)", pump_fault_name(sys.pump.fault()),
                      sys.link.c3_faults(), control_link_fault_name(sys.link.fault()));
-
-        // The flash is only written with the motor off
-        const bool armed = auto_resume && sys.pump.main();
-        if (armed != armed_saved && quiet && !resume_wanted) armed_write(armed_saved = armed);
 
         // A C3 with another firmware, or none at all: update it. Only with the
         // main switch off, and at most twice per start.
         const bool wrong = sys.link.responding() && !c3_image().matches(sys.link.info());
         const bool silent = !sys.link.responding() && now > 8000;
         if (sys.pump.is_controller() && c3_image().valid && update_tries < 2 && !sys.pump.main() && !held &&
-            quiet && now > 3000 && (wrong || silent)) {
+            quiet() && now > 3000 && (wrong || silent)) {
             update_tries++;
             update = C3Update::Running;
             portENTER_CRITICAL(&lock);

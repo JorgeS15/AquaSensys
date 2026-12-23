@@ -26,7 +26,7 @@ int main(int, char **argv)
         config_migrate(c, d.as<JsonVariantConst>());
         CHECK(c.config_version == CONFIG_SCHEMA_VERSION);
         CHECK(config_is_controller(c) && c.wifi_password == "wifi_password" && c.max_pressure == 3.5f);
-        CHECK(!c.auto_resume && c.motor_rated_current == 1.5f);
+        CHECK(c.auto_resume && c.motor_rated_current == 1.5f);
     }
     // Refused, and nothing half applied
     for (const char *bad : {

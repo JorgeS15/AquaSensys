@@ -185,6 +185,10 @@ static bool unbalanced(const soft_starter_t *ss, const pm_result_t *m)
     return false;
 }
 
+/* No current because there is no mains: protect() reports that, and it must not
+ * look like a broken relay or a missing motor */
+static bool phase_gone(const soft_starter_t *ss) { return (ss->mains_fault & AQS_FAULT_PHASE_LOSS) != 0; }
+
 /* Protections in force from the first firing until the relays open */
 static void protect(soft_starter_t *ss, const pm_result_t *m)
 {
@@ -256,7 +260,7 @@ void ss_tick(soft_starter_t *ss, const ss_input_t *in)
     }
 
     case AQS_STATE_FULL:
-        if (held(&ss->t_no_current, !all_current(ss, m), 200)) {
+        if (held(&ss->t_no_current, !all_current(ss, m) && !phase_gone(ss), 200)) {
             trip(ss, any_current(ss, m) ? AQS_FAULT_IMBALANCE : AQS_FAULT_NO_MOTOR);
         } else if (held(&ss->t_settled, all_current(ss, m) && !m->clipped &&
                         max_current(m) < 2u * ss->params.motor_current_cA, SETTLE_MS)) {
@@ -279,7 +283,7 @@ void ss_tick(soft_starter_t *ss, const ss_input_t *in)
     case AQS_STATE_RUN:
         if (ss->in_state_ms < RUN_GRACE_MS) break;
         /* With the triacs off, a phase without current is a relay that stayed open */
-        if (held(&ss->t_no_current, !all_current(ss, m), 100)) trip(ss, AQS_FAULT_BYPASS);
+        if (held(&ss->t_no_current, !all_current(ss, m) && !phase_gone(ss), 100)) trip(ss, AQS_FAULT_BYPASS);
         if (held(&ss->t_locked, max_current(m) > 4u * ss->params.motor_current_cA, 500))
             trip(ss, AQS_FAULT_LOCKED_ROTOR);
         if (held(&ss->t_imbalance, unbalanced(ss, m), 2000)) trip(ss, AQS_FAULT_IMBALANCE);

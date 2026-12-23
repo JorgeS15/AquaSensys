@@ -52,7 +52,7 @@ struct Config {
     std::string current_sensor = "acs725_20a";          // or "acs725_30a"
     float voltage_gain = 1.0f;                          // calibration against a multimeter
     float phase_shift_deg = 0;                          // calibration of the firing angle
-    bool  auto_resume = false;                          // back on by itself after a power cut
+    bool  auto_resume = true;                           // back on by itself after a power cut
     bool  check_sensor_supply = true;
 
     int   config_version = CONFIG_SCHEMA_VERSION;

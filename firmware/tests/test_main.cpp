@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include "aqs_link.h"
+#include "armed_memory.hpp"
 #include "plant.hpp"
 #include "pump_system.hpp"
 extern "C" {
@@ -281,8 +282,6 @@ static void expect_trip(const char *what, const Act &brk, const Act &mend, uint1
 static void test_faults_while_running()
 {
     const Act mains_back = [](Bench &) { for (double &v : plant.volts) v = 230; };
-    const Act wet = [](Bench &b) { b.flow = 10; };
-    const Act pressure_back = [](Bench &b) { b.pressure = 2; };
     expect_trip("phase loss", [](Bench &) { plant.volts[1] = 0; }, mains_back, AQS_FAULT_PHASE_LOSS, 600);
     expect_trip("broken motor wire", [](Bench &) { plant.open_phase = 2; }, [](Bench &) { plant.open_phase = -1; },
                 AQS_FAULT_BYPASS, 600);
@@ -290,6 +289,12 @@ static void test_faults_while_running()
                 AQS_FAULT_VOLTAGE, 1500);
     expect_trip("jam", [](Bench &) { plant.jammed = true; }, [](Bench &) { plant.jammed = false; },
                 AQS_FAULT_LOCKED_ROTOR, 1000);
+}
+
+static void test_faults_seen_by_the_esp32()
+{
+    const Act wet = [](Bench &b) { b.flow = 10; };
+    const Act pressure_back = [](Bench &b) { b.pressure = 2; };
     expect_trip("serial cable", [](Bench &) { plant.cable_cut = true; }, [](Bench &) { plant.cable_cut = false; }, 0, 700);
     expect_trip("dry run", [](Bench &b) { b.flow = 0; }, wet, 0, 11000);
     expect_trip("flow sensor broken", [](Bench &b) { b.flow = NAN; }, wet, 0, 11000);
@@ -297,6 +302,51 @@ static void test_faults_while_running()
     expect_trip("overpressure", [](Bench &b) { b.pressure = 5.5; }, pressure_back, 0, 600);
     expect_trip("burst pipe", [](Bench &b) { b.pressure = 0.4f; }, pressure_back, 0, 600);
     expect_trip("sensor supply", [](Bench &b) { b.supply_ok = false; }, [](Bench &b) { b.supply_ok = true; }, 0, 600);
+}
+
+// What the flash would say about the main switch while the unit is still alive
+static void test_power_cut_is_remembered()
+{
+    const auto watch = [](Bench &b, ArmedMemory &m, int ms) {
+        bool armed = false;
+        for (int i = 0; i < ms; i += 5) {
+            b.ms(5);
+            armed = m.update(b.sys->pump, b.sys->link.c3_faults(), b.now);
+        }
+        return armed;
+    };
+    {   // all phases go: remembered while the 5 V last, forgotten if they never fail
+        Bench b;
+        ArmedMemory m(false);
+        b.run_up();
+        CHECK(watch(b, m, 5));
+        for (double &v : plant.volts) v = 0;
+        CHECK(watch(b, m, 1500));
+        CHECK(b.all_off() && b.sys->pump.latched());
+        CHECK(!(b.sys->link.c3_faults() & AQS_FAULT_BYPASS));
+        CHECK(!watch(b, m, 5000)); }
+    {   // during the ramp as well
+        Bench b;
+        ArmedMemory m(false);
+        b.ms(1500);
+        b.sys->pump.set_main(true);
+        CHECK(watch(b, m, 900) && b.state() == AQS_STATE_RAMP);
+        for (double &v : plant.volts) v = 0;
+        CHECK(watch(b, m, 1500) && b.all_off()); }
+    {   // a real fault is remembered at once
+        Bench b;
+        ArmedMemory m(false);
+        b.run_up();
+        CHECK(watch(b, m, 5));
+        plant.jammed = true;
+        CHECK(!watch(b, m, 1000) && b.sys->pump.latched()); }
+    {   // and so is the owner switching it off
+        Bench b;
+        ArmedMemory m(false);
+        b.run_up();
+        CHECK(watch(b, m, 5));
+        b.sys->pump.set_main(false);
+        CHECK(!watch(b, m, 5)); }
 }
 
 static void test_faults_at_start()
@@ -460,13 +510,16 @@ int main(int argc, char **argv)
 #define T(f) { #f, f }
         T(test_crc_and_frames), T(test_messages_roundtrip), T(test_measurement), T(test_firing_overlap),
         T(test_normal_cycle), T(test_reversed_supply_and_60hz), T(test_faults_at_start),
-        T(test_faults_while_running), T(test_esp_restart), T(test_c3_dies),
+        T(test_faults_while_running), T(test_faults_seen_by_the_esp32), T(test_power_cut_is_remembered), T(test_esp_restart), T(test_c3_dies),
         T(test_enable_glitch), T(test_noise_on_the_line), T(test_stop_during_ramp), T(test_manual_mode),
         T(test_leaving_manual_stops), T(test_monitor_never_drives), T(test_bad_parameters),
         T(test_five_amp_motor),
     };
+    // An argument picks tests by name, or "2/4" the second of four parts
+    unsigned part = 0, parts = 0, index = 0;
+    const bool split = argc > 1 && sscanf(argv[1], "%u/%u", &part, &parts) == 2 && parts;
     for (const auto &t : all) {
-        if (argc > 1 && !strstr(t.name, argv[1])) continue;
+        if (split ? index++ % parts != part % parts : argc > 1 && !strstr(t.name, argv[1])) continue;
         const int before = failures;
         current = t.name;
         srand(1);

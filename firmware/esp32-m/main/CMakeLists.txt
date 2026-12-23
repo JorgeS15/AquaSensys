@@ -21,7 +21,7 @@ idf_component_register(
   EMBED_FILES "${c3_embedded}"
   REQUIRES pump_logic esp_driver_gpio esp_driver_uart esp_driver_spi esp_driver_pcnt esp_driver_sdspi
            sdmmc fatfs vfs nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client
-           esp-tls mbedtls app_update esp_app_format esp_timer esp_rom esp_system bootloader_support)
+           esp-tls mbedtls app_update esp_app_format esp_timer esp_rom esp_system bootloader_support spi_flash)
 
 # The CI run number names the release a build belongs to; 0 in a local build
 if(NOT AQS_BUILD_NUMBER)

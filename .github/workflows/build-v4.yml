@@ -64,6 +64,8 @@ jobs:
         working-directory: firmware/esp32-m
         run: |
           . "$IDF_PATH/export.sh"
+          idf.py reconfigure
+          ninja -C build -k 0      # goes on after an error, to show them all
           idf.py build
           idf.py size
           (cd build && esptool --chip esp32 merge-bin -o aquasensys-m-full.bin @flash_args)

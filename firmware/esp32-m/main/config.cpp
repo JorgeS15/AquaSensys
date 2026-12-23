@@ -260,7 +260,7 @@ aqs_params_t config_motor_params(const Config &c)
     p.start_angle_deg = (uint8_t)c.ramp_start_angle;
     p.phase_order = c.phase_order == "L1L2L3" ? 1 : c.phase_order == "L1L3L2" ? 2 : 0;
     p.motor_current_cA = (uint16_t)lroundf(c.motor_rated_current * 100);
-    p.ramp_limit_cA = (uint16_t)lroundf(c.ramp_current_limit * 100);
+    p.ramp_limit_cA = (uint16_t)lroundf((c.ramp_current_limit > 0 ? c.ramp_current_limit : 2.5f * c.motor_rated_current) * 100);
     p.overload_class_s = (uint8_t)c.overload_class_s;
     p.imbalance_pct = (uint8_t)c.max_phase_imbalance_pct;
     // A phase carries current from 15 % of the rated one, 0.15 A at least

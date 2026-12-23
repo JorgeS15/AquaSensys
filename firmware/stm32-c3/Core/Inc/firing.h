@@ -16,6 +16,9 @@ typedef enum {
     GATES_OFF,
     GATES_PHASE,    /* phase control at the firing angle */
     GATES_FULL,     /* on all the time */
+    GATES_ONLY_L1,  /* one triac alone, to look for another path (see precheck()) */
+    GATES_ONLY_L2,
+    GATES_ONLY_L3,
 } gate_mode_t;
 
 /* theta: angle of the L1 phase-neutral voltage. Returns bit 0..2 = L1..L3 */

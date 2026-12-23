@@ -42,9 +42,9 @@ struct Config {
     // Motor, new in v4. Sent to the C3, which stores nothing.
     float motor_rated_current = 1.5f;                   // A per phase, from the motor's plate
     float ramp_time_s = 1.5f;
-    float ramp_max_s = 3.0f;
+    float ramp_max_s = 5.0f;
     int   ramp_start_angle = 120;                       // degrees; higher = softer
-    float ramp_current_limit = 0;                       // A per phase, 0 = none
+    float ramp_current_limit = 0;                       // A per phase, 0 = 2.5 x the rated current
     int   overload_class_s = 5;
     int   max_phase_imbalance_pct = 30;
     int   voltage_min = 195, voltage_max = 260;         // V, phase to neutral

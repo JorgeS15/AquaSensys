@@ -43,6 +43,13 @@ full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and th
   about 0.2 s) counts as a fault.
 - The ENABLE line (GPIO25) and a heartbeat on the serial link must both be there for
   the C3 to drive the motor. If either goes, the C3 stops the motor by itself.
+- Before every start the C3 fires each triac alone for 60 ms. On a sound board nothing
+  flows; a welded relay or a shorted triac shows up as current and stops the start.
+- With the relays closed, a fault first hands the current to the triacs, so the relays
+  open without an arc. Losing ENABLE or the link, or a fault of the control itself, cuts
+  everything at once.
+- The start is held at 2.5 times the rated current. The C3 also estimates the heat in
+  the triacs and trips, or delays the next start, when they are too hot.
 - The C3 stores no settings. The ESP32 sends them, so every C3 runs the same image.
 - The C3 firmware travels inside the ESP32's. When the versions differ and the main
   switch is off, the ESP32 programs the C3.
@@ -77,7 +84,8 @@ With the C3 connected the Monitor Board's jack stays **empty**: the C3 powers it
 6. Cut the mains while the lamps are on, wait, and restore it: it must resume. Repeat
    with a cut of about half a second and note what it does.
 7. The 1.5 A motor: rated current from its plate, short runs, measure the start
-   current, triac and snubber temperature. Then set `phase_order`.
+   current, triac and snubber temperature. The triac limits in `soft_starter.c` (40 J to
+   trip, 15 J to restart) come from a simulation: correct them with what you measure. Then set `phase_order`.
 8. Trip each protection on purpose once: a phase missing, dry run, blocked supply.
 9. Only then a larger motor. Above about 14 A RMS the 20 A sensors saturate; for
    motors near 5 A fit the 30 A version and set `current_sensor`.

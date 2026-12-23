@@ -1,7 +1,9 @@
 #include "soft_starter.h"
 
 #define PRECHECK_MS         120u
-#define PRECHECK_MAX_MS     600u
+#define PRECHECK_MAX_MS     1000u
+#define TRIAC_TEST_MS       60u     /* for each triac: two cycles and their measurement */
+#define TRIAC_TEST_DEG      120u
 #define FULL_ANGLE_DEG      25u     /* below this the triacs conduct all the time anyway */
 #define SETTLE_MS           150u
 #define RELAY_CLOSE_MS      100u    /* HF115F: 15 ms, plus bounce and margin */
@@ -17,6 +19,13 @@
 #define COOLING_S           300u                    /* from the trip point to zero */
 #define RESTART_MAX_PCT     60u
 
+/* Heat in a triac and the copper around it, which cool with a time constant of
+ * about a minute. A simulated estimate, to be checked on a board: 40 J brings
+ * the junction to about 130 degrees C from a warm start. */
+#define TRIAC_MAX_MJ        40000u
+#define TRIAC_RESTART_MJ    15000u
+#define TRIAC_COOLING_CYC   3000u
+
 static uint32_t overload_trip(const soft_starter_t *ss)
 {
     return (uint32_t)ss->params.overload_class_s * I2T_AT_6X_Q8 * 1000u;
@@ -25,6 +34,8 @@ static uint32_t overload_trip(const soft_starter_t *ss)
 uint8_t ss_overload_pct(const soft_starter_t *ss)
 {
     uint32_t pct = ss->overload / (overload_trip(ss) / 100u);
+    uint32_t triac = ss->triac_mJ / (TRIAC_MAX_MJ / 100u);
+    if (triac > pct) pct = triac;
     return pct > 255 ? 255 : (uint8_t)pct;
 }
 
@@ -42,11 +53,31 @@ static void enter(soft_starter_t *ss, aqs_state_t s)
     ss->t_settled = ss->t_no_current = ss->t_leak = 0;
 }
 
-static void trip(soft_starter_t *ss, uint16_t fault)
+/* Everything off now: when the control itself can't be trusted */
+static void trip_now(soft_starter_t *ss, uint16_t fault)
 {
     outputs_off(ss);
     ss->faults |= fault;
     if (ss->state != AQS_STATE_FAULT) enter(ss, AQS_STATE_FAULT);
+}
+
+/* The triacs take the current first, so the relays open without an arc */
+static void open_relays(soft_starter_t *ss)
+{
+    ss->out.gates = GATES_FULL;
+    enter(ss, AQS_STATE_BYPASS_OPEN);
+}
+
+static void trip(soft_starter_t *ss, uint16_t fault)
+{
+    if (ss->state == AQS_STATE_RUN || ss->state == AQS_STATE_BYPASS_CLOSE) {
+        ss->faults |= fault;
+        open_relays(ss);
+    } else if (ss->state == AQS_STATE_BYPASS_OPEN) {
+        ss->faults |= fault;        /* already on its way */
+    } else {
+        trip_now(ss, fault);
+    }
 }
 
 void ss_init(soft_starter_t *ss, bool after_watchdog)
@@ -54,7 +85,7 @@ void ss_init(soft_starter_t *ss, bool after_watchdog)
     *ss = (soft_starter_t){0};
     aqs_params_default(&ss->params);
     outputs_off(ss);
-    if (after_watchdog) trip(ss, AQS_FAULT_INTERNAL);
+    if (after_watchdog) trip_now(ss, AQS_FAULT_INTERNAL);
 }
 
 bool ss_motor_on(const soft_starter_t *ss)
@@ -73,9 +104,11 @@ aqs_ack_t ss_set_params(soft_starter_t *ss, const aqs_params_t *p)
 aqs_ack_t ss_start(soft_starter_t *ss, bool enable)
 {
     if (ss->state != AQS_STATE_IDLE || !enable) return AQS_ACK_BAD_STATE;
-    if (!ss->mains_ok || ss_overload_pct(ss) >= RESTART_MAX_PCT) return AQS_ACK_NOT_READY;
+    if (!ss->mains_ok || ss->overload / (overload_trip(ss) / 100u) >= RESTART_MAX_PCT ||
+        ss->triac_mJ > TRIAC_RESTART_MJ) return AQS_ACK_NOT_READY;
     ss->since_start_ms = 0;
     ss->ramp_q = 0;
+    ss->precheck_ms = 0;
     ss->t_imbalance = ss->t_locked = ss->t_voltage = ss->t_phase = ss->t_clip = 0;
     enter(ss, AQS_STATE_PRECHECK);
     return AQS_ACK_OK;
@@ -86,9 +119,7 @@ void ss_stop(soft_starter_t *ss)
     switch (ss->state) {
     case AQS_STATE_RUN:
     case AQS_STATE_BYPASS_CLOSE:
-        /* The triacs take the current first, so the relays open without an arc */
-        ss->out.gates = GATES_FULL;
-        enter(ss, AQS_STATE_BYPASS_OPEN);
+        open_relays(ss);
         break;
     case AQS_STATE_PRECHECK:
     case AQS_STATE_RAMP:
@@ -104,7 +135,7 @@ void ss_stop(soft_starter_t *ss)
 void ss_stop_now(soft_starter_t *ss)
 {
     outputs_off(ss);
-    if (ss_motor_on(ss)) enter(ss, AQS_STATE_VERIFY_OFF);
+    if (ss_motor_on(ss)) enter(ss, ss->faults ? AQS_STATE_FAULT : AQS_STATE_VERIFY_OFF);
 }
 
 static bool any_current(const soft_starter_t *ss, const pm_result_t *m)
@@ -153,7 +184,10 @@ static void judge_mains(soft_starter_t *ss, const pm_result_t *m)
         else if (m->voltage_dV[i] < ss->params.voltage_min_V * 10u ||
                  m->voltage_dV[i] > ss->params.voltage_max_V * 10u) bad |= AQS_FAULT_VOLTAGE;
     }
-    if (!bad && !m->locked) bad = AQS_FAULT_PHASE_LOSS;
+    /* The angle only matters for the ramp. Later on, the PLL needs 10 good cycles
+     * to lock again after a short dip, which must not count as a missing phase */
+    bool angle_needed = ss->state < AQS_STATE_FULL || ss->state > AQS_STATE_BYPASS_OPEN;
+    if (!bad && !m->locked && angle_needed) bad = AQS_FAULT_PHASE_LOSS;
     if (!bad && ((ss->params.phase_order == 1 && m->reversed) ||
                  (ss->params.phase_order == 2 && !m->reversed))) bad = AQS_FAULT_SEQUENCE;
     ss->mains_fault = bad;
@@ -172,6 +206,14 @@ static void overload_update(soft_starter_t *ss, const pm_result_t *m)
         uint32_t cool = overload_trip(ss) / (COOLING_S * 50u);
         ss->overload = ss->overload > cool ? ss->overload - cool : 0;
     }
+}
+
+/* Once per mains cycle, like the overload: 0.77 V + 34 mohm (T835) */
+static void triac_update(soft_starter_t *ss, const pm_result_t *m)
+{
+    uint32_t i = max_current(m);
+    ss->triac_mJ -= (ss->triac_mJ + TRIAC_COOLING_CYC - 1u) / TRIAC_COOLING_CYC;
+    if (ss->out.gates != GATES_OFF) ss->triac_mJ += (770u * i / 100u + 34u * (i * i / 100u) / 100u) / 50u;
 }
 
 static bool unbalanced(const soft_starter_t *ss, const pm_result_t *m)
@@ -197,7 +239,35 @@ static void protect(soft_starter_t *ss, const pm_result_t *m)
     if (held(&ss->t_voltage, (ss->mains_fault & AQS_FAULT_VOLTAGE) != 0, 1000))
         trip(ss, AQS_FAULT_VOLTAGE);
     if (held(&ss->t_clip, m->clipped, 200)) trip(ss, AQS_FAULT_SENSOR);
-    if (ss->overload >= overload_trip(ss)) trip(ss, AQS_FAULT_OVERLOAD);
+    if (ss->overload >= overload_trip(ss) || ss->triac_mJ >= TRIAC_MAX_MJ) trip(ss, AQS_FAULT_OVERLOAD);
+}
+
+/* Before the ramp: good mains, and no way for current to flow. One welded relay
+ * or shorted triac alone carries nothing, but leaves the motor live. It shows
+ * when the other triacs are fired one at a time: on a sound board the current
+ * has no way back. */
+static void precheck(soft_starter_t *ss, const pm_result_t *m)
+{
+    if (any_current(ss, m)) {
+        trip(ss, AQS_FAULT_CURRENT_OFF);
+        return;
+    }
+    ss->out.gates = GATES_OFF;
+    if (!ss->mains_ok) {
+        ss->precheck_ms = 0;
+        if (ss->in_state_ms >= PRECHECK_MAX_MS) trip(ss, ss->mains_fault);
+        return;
+    }
+    if (++ss->precheck_ms < PRECHECK_MS) return;
+    uint32_t test = (ss->precheck_ms - PRECHECK_MS) / TRIAC_TEST_MS;
+    if (test < 3) {
+        ss->out.firing_angle = PM_DEG(TRIAC_TEST_DEG);
+        ss->out.gates = (gate_mode_t)(GATES_ONLY_L1 + test);
+    } else if (test > 3) {          /* a pause first, for the last measurement */
+        ss->out.firing_angle = PM_DEG(ss->params.start_angle_deg);
+        ss->out.gates = GATES_PHASE;
+        enter(ss, AQS_STATE_RAMP);
+    }
 }
 
 void ss_tick(soft_starter_t *ss, const ss_input_t *in)
@@ -207,17 +277,18 @@ void ss_tick(soft_starter_t *ss, const ss_input_t *in)
     if (in->new_cycle) {
         judge_mains(ss, m);
         overload_update(ss, m);
+        triac_update(ss, m);
     }
     if (held(&ss->t_adc, !in->adc_ok, 5)) {
         ss->mains_ok = false;
-        trip(ss, AQS_FAULT_SENSOR);
+        trip_now(ss, AQS_FAULT_SENSOR);
         return;
     }
 
     if (ss_motor_on(ss)) {
         ss->since_start_ms++;
-        if (!in->enable || in->enable_dropped) trip(ss, AQS_FAULT_ENABLE_LOST);
-        if (!in->link_ok) trip(ss, AQS_FAULT_LINK);
+        if (!in->enable || in->enable_dropped) trip_now(ss, AQS_FAULT_ENABLE_LOST);
+        if (!in->link_ok) trip_now(ss, AQS_FAULT_LINK);
         if (ss->state != AQS_STATE_FAULT && ss->state != AQS_STATE_PRECHECK) protect(ss, m);
     }
 
@@ -228,17 +299,7 @@ void ss_tick(soft_starter_t *ss, const ss_input_t *in)
         break;
 
     case AQS_STATE_PRECHECK:
-        if (any_current(ss, m)) {
-            trip(ss, AQS_FAULT_CURRENT_OFF);
-        } else if (ss->mains_ok) {
-            if (ss->in_state_ms >= PRECHECK_MS) {
-                ss->out.firing_angle = PM_DEG(ss->params.start_angle_deg);
-                ss->out.gates = GATES_PHASE;
-                enter(ss, AQS_STATE_RAMP);
-            }
-        } else if (ss->in_state_ms >= PRECHECK_MAX_MS) {
-            trip(ss, ss->mains_fault);
-        }
+        precheck(ss, m);
         break;
 
     case AQS_STATE_RAMP: {
@@ -293,7 +354,7 @@ void ss_tick(soft_starter_t *ss, const ss_input_t *in)
         ss->out.bypass = false;
         if (ss->in_state_ms >= RELAY_OPEN_MS) {
             outputs_off(ss);
-            enter(ss, AQS_STATE_VERIFY_OFF);
+            enter(ss, ss->faults ? AQS_STATE_FAULT : AQS_STATE_VERIFY_OFF);
         }
         break;
 

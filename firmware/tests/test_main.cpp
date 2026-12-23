@@ -304,6 +304,83 @@ static void test_faults_seen_by_the_esp32()
     expect_trip("sensor supply", [](Bench &b) { b.supply_ok = false; }, [](Bench &b) { b.supply_ok = true; }, 0, 600);
 }
 
+// Short dips are ridden through, whatever the PLL makes of them
+static void test_dips_while_running()
+{
+    const struct { int ms; bool all; bool rides; } dips[] = {
+        { 10, false, true }, { 10, true, true }, { 100, false, true }, { 150, true, true }, { 300, true, false },
+    };
+    for (const auto &d : dips) {
+        Bench b;
+        b.run_up();
+        CHECK(b.state() == AQS_STATE_RUN);
+        for (int k = 0; k < 3; k++) if (d.all || k == 1) plant.volts[k] = 0;
+        b.ms(d.ms);
+        for (double &v : plant.volts) v = 230;
+        b.ms(1500);
+        printf("    %d ms, %s: C3 state %d, faults 0x%x\n", d.ms, d.all ? "all phases" : "one phase",
+               b.state(), b.sys->link.c3_faults());
+        CHECK(d.rides ? b.state() == AQS_STATE_RUN && b.starts == 1 : b.all_off() && b.sys->pump.latched());
+        CHECK(!plant.arc);
+    }
+}
+
+// A fault with the relays carrying the current hands it to the triacs first;
+// one that puts the control in doubt does not wait
+static void test_trips_without_arc()
+{
+    {   Bench b;
+        b.run_up();
+        plant.jammed = true;
+        b.ms(1500);
+        CHECK(b.all_off() && b.sys->pump.latched() && !plant.arc);
+        CHECK(b.sys->link.c3_faults() == AQS_FAULT_LOCKED_ROTOR); }
+    {   Bench b;
+        b.run_up();
+        plant.enable_master = false;
+        b.ms(1);
+        CHECK(!plant.gates && !plant.relay_cmd); }
+}
+
+// One dead path alone carries no current and used to go unnoticed
+static void test_one_welded_path()
+{
+    for (int k = 0; k < 3; k++) for (int reversed = 0; reversed < 2; reversed++) {
+        Bench b;
+        plant.reversed = reversed;
+        plant.welded_relay = k;
+        b.run_up();
+        CHECK((b.sys->link.c3_faults() & AQS_FAULT_CURRENT_OFF) && b.sys->pump.latched());
+        CHECK(plant.speed < 0.05 && !plant.enable_master);
+    }
+}
+
+static void test_triac_heat()
+{
+    aqs_params_t p;
+    aqs_params_default(&p);
+    p.motor_current_cA = 500;
+    p.ramp_limit_cA = 1250;
+    p.ramp_max_ms = 15000;          // so that only the heat can stop it
+    p.overload_class_s = 20;
+    p.sensor_mV_per_A_x100 = 4400;
+    p.sensor_range_cA = 3000;
+    Bench b(&p);
+    plant.rated_a = 5;
+    plant.jammed = true;
+    b.ms(1500);
+    b.sys->pump.set_main(true);
+    int on = 0;
+    for (; on < 12000 && !b.sys->pump.latched(); on += 10) b.ms(10);
+    printf("    jammed 5 A motor: tripped after %.1f s, faults 0x%x, peak RMS %.1f A\n", on / 1000.0,
+           b.sys->link.c3_faults(), plant.max_rms_a);
+    CHECK(b.sys->link.c3_faults() == AQS_FAULT_OVERLOAD && on < 6000);
+    plant.jammed = false;           // still too hot to try again
+    b.sys->pump.set_main(true);
+    b.ms(20000);
+    CHECK(b.starts == 1 && !b.sys->pump.latched());
+}
+
 // What the flash would say about the main switch while the unit is still alive
 static void test_power_cut_is_remembered()
 {
@@ -354,6 +431,7 @@ static void test_faults_at_start()
     {   Bench b;
         plant.jammed = true;
         b.run_up();
+        b.ms(1500);                     // ramp_max_ms is 5 s
         CHECK(b.all_off() && b.sys->pump.latched());
         CHECK(b.sys->link.c3_faults() & (AQS_FAULT_RAMP_TIMEOUT | AQS_FAULT_LOCKED_ROTOR | AQS_FAULT_OVERLOAD)); }
     {   Bench b;
@@ -495,13 +573,13 @@ static void test_five_amp_motor()
     aqs_params_t p;
     aqs_params_default(&p);
     p.motor_current_cA = 500;
+    p.ramp_limit_cA = 1250;
     Bench b(&p);
     plant.rated_a = 5;
     b.run_up();
     printf("    5 A motor on the 20 A sensor: peak %.0f A, state %d, faults 0x%x\n",
            plant.max_peak_a, b.state(), b.sys->link.c3_faults());
-    // Must either get there or trip; never hang about in the ramp
-    CHECK(b.state() == AQS_STATE_RUN || (b.all_off() && b.sys->pump.latched()));
+    CHECK(b.state() == AQS_STATE_RUN && plant.max_rms_a < 1.2 * 12.5);
 }
 
 int main(int argc, char **argv)
@@ -510,7 +588,8 @@ int main(int argc, char **argv)
 #define T(f) { #f, f }
         T(test_crc_and_frames), T(test_messages_roundtrip), T(test_measurement), T(test_firing_overlap),
         T(test_normal_cycle), T(test_reversed_supply_and_60hz), T(test_faults_at_start),
-        T(test_faults_while_running), T(test_faults_seen_by_the_esp32), T(test_power_cut_is_remembered), T(test_esp_restart), T(test_c3_dies),
+        T(test_faults_while_running), T(test_faults_seen_by_the_esp32), T(test_power_cut_is_remembered), T(test_dips_while_running),
+        T(test_trips_without_arc), T(test_one_welded_path), T(test_triac_heat), T(test_esp_restart), T(test_c3_dies),
         T(test_enable_glitch), T(test_noise_on_the_line), T(test_stop_during_ramp), T(test_manual_mode),
         T(test_leaving_manual_stops), T(test_monitor_never_drives), T(test_bad_parameters),
         T(test_five_amp_motor),

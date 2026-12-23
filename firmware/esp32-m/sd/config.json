@@ -29,7 +29,7 @@
   "check_sensor_supply": true,
   "motor_rated_current": 1.5,
   "ramp_time_s": 1.5,
-  "ramp_max_s": 3.0,
+  "ramp_max_s": 5.0,
   "ramp_start_angle": 120,
   "ramp_current_limit": 0.0,
   "overload_class_s": 5,

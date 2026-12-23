@@ -87,11 +87,11 @@ bool aqs_parser_feed(aqs_parser_t *p, uint8_t byte, aqs_frame_t *out)
 void aqs_params_default(aqs_params_t *p)
 {
     p->ramp_time_ms = 1500;
-    p->ramp_max_ms = 3000;
+    p->ramp_max_ms = 5000;
     p->start_angle_deg = 120;
     p->phase_order = 0;
     p->motor_current_cA = 150;
-    p->ramp_limit_cA = 0;
+    p->ramp_limit_cA = 375;
     p->overload_class_s = 5;
     p->imbalance_pct = 30;
     p->min_current_cA = 20;

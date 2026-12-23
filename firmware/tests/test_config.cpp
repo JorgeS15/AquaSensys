@@ -31,7 +31,7 @@ int main(int, char **argv)
     // Refused, and nothing half applied
     for (const char *bad : {
              "{\"min_pressure\":0.5}", "{\"min_pressure\":3.0,\"max_pressure\":3.1}", "{\"max_pressure\":9}",
-             "{\"motor_rated_current\":5.5}", "{\"motor_rated_current\":0}", "{\"ramp_time_s\":4}",
+             "{\"motor_rated_current\":5.5}", "{\"motor_rated_current\":0}", "{\"ramp_time_s\":5}",
              "{\"voltage_min\":250,\"voltage_max\":240}", "{\"ramp_start_angle\":170}", "[1]" }) {
         Config c;
         c.device_name = "same";
@@ -44,7 +44,7 @@ int main(int, char **argv)
         CHECK(merge(c, "{\"motor_rated_current\":5,\"current_sensor\":\"acs725_30a\",\"phase_order\":\"L1L3L2\","
                        "\"voltage_gain\":1.02,\"phase_shift_deg\":-3.5}").empty());
         const aqs_params_t p = config_motor_params(c);
-        CHECK(aqs_params_valid(&p) && p.motor_current_cA == 500 && p.sensor_mV_per_A_x100 == 4400);
+        CHECK(aqs_params_valid(&p) && p.motor_current_cA == 500 && p.ramp_limit_cA == 1250 && p.sensor_mV_per_A_x100 == 4400);
         CHECK(p.phase_order == 2 && p.voltage_gain_permille == 1020 && p.phase_shift_cdeg == -350);
         CHECK(merge(c, "{\"pressure_sensor\":\"seeed_12bar\",\"max_pressure\":9}").empty());
         CHECK(fabsf(pressure_from_ratio(c, 0.5f) - 6.0f) < 0.01f);

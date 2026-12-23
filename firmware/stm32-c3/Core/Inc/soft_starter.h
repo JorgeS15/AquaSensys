@@ -2,7 +2,10 @@
  * Soft starter: ramps the motor through the triacs, hands over to the bypass
  * relays, and stops it on a command or a fault. One call per millisecond.
  *
- * Anything that goes wrong ends in AQS_STATE_FAULT with every output off, and
+ * Anything that goes wrong ends in AQS_STATE_FAULT with every output off: at
+ * once, or after 60 ms in which the triacs take the current over from the relays
+ * so that they do not open under load. A fault that puts the control itself in
+ * doubt always cuts at once. From there
  * only CLEAR_FAULT leaves it. Nothing in here starts the motor except
  * ss_start(), and no request is ever kept for later.
  */
@@ -36,7 +39,9 @@ typedef struct {
     uint32_t     in_state_ms;
     uint32_t     since_start_ms;
     uint32_t     ramp_q;            /* ramp progress, ms */
-    uint32_t     overload;          /* I2t accumulator */
+    uint32_t     overload;          /* I2t accumulator: the motor */
+    uint32_t     triac_mJ;          /* heat still in the hottest triac */
+    uint16_t     precheck_ms;       /* of mains without a break */
     uint16_t     t_settled, t_no_current, t_imbalance, t_locked, t_voltage, t_phase, t_clip, t_leak, t_adc;
     bool         mains_ok;
     uint16_t     mains_fault;       /* why it is not */

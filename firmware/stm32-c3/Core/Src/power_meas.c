@@ -33,6 +33,24 @@ int32_t pm_sin_q15(uint16_t angle)
     return (angle & 0x8000u) ? -v : v;
 }
 
+/* TH1: 10 k NTC, B 3450 K (25/85 C), to ground, under 10 k to VDDA. The ADC
+ * reference is VDDA too, so its value drops out. Counts from -20 to 120 C, one
+ * every 10 C, worked out from B. */
+int16_t pm_ntc_dC(uint32_t raw)
+{
+    static const uint16_t counts[] = {
+        3632, 3372, 3041, 2657, 2249, 1853, 1495, 1188,
+        937, 737, 580, 458, 365, 292, 236
+    };
+    const int last = (int)(sizeof counts / sizeof counts[0]) - 1;
+    /* Off the scale: open, shorted or not fitted */
+    if (raw > counts[0] || raw < counts[last]) return AQS_TEMP_NONE;
+    int i = 1;
+    while (raw < counts[i]) i++;
+    uint32_t span = counts[i - 1] - counts[i];
+    return (int16_t)(-200 + 100 * i - (int32_t)((raw - counts[i]) * 100u / span));
+}
+
 uint32_t pm_isqrt(uint32_t v)
 {
     uint32_t root = 0, bit = 1u << 30;
@@ -68,6 +86,7 @@ void pm_init(power_meas_t *pm, uint16_t vrefint_cal)
     pm->integ = (int64_t)(INC_PER_HZ * 50) << 16;
     pm->inv_amp_q8 = (32768u << 8) / 1352u;     /* 230 V */
     pm->vrefint_cal = vrefint_cal;
+    pm->result.board_temp_dC = AQS_TEMP_NONE;
     pm->settle = 10;                            /* VBIAS needs ~25 ms, the offsets a few windows */
     window_reset(&pm->acc);
 }
@@ -154,6 +173,7 @@ bool pm_process(power_meas_t *pm, const aqs_params_t *params)
     uint32_t vdda = vref_raw ? 3000u * pm->vrefint_cal / vref_raw : 0;
     if (vdda < 2500 || vdda > 3900) vdda = 3300;
     r->vdda_mV = (uint16_t)vdda;
+    r->board_temp_dC = pm_ntc_dC((uint32_t)(w->sum[PM_TEMP] / (int32_t)w->n + 2048));
 
     uint32_t amp = 0;
     bool clipped = false;

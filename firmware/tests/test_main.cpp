@@ -139,9 +139,11 @@ static void test_messages_roundtrip()
     CHECK(!aqs_params_valid(&p));
     aqs_telemetry_t t{}, u{};
     t.current_cA[2] = 321; t.vdda_mV = 3301; t.uptime_s = 123456; t.overload_pct = 7;
+    t.board_temp_dC = -57;
     CHECK(aqs_telemetry_pack(&t, b) == AQS_TELEMETRY_SIZE);
     CHECK(aqs_telemetry_unpack(&u, b, AQS_TELEMETRY_SIZE));
-    CHECK(u.current_cA[2] == 321 && u.vdda_mV == 3301 && u.uptime_s == 123456 && u.overload_pct == 7);
+    CHECK(u.current_cA[2] == 321 && u.vdda_mV == 3301 && u.uptime_s == 123456 && u.overload_pct == 7 &&
+          u.board_temp_dC == -57);
 }
 
 // ---- Measurement ------------------------------------------------------------------
@@ -162,6 +164,7 @@ static void measure(bool reversed, double hz, double volt)
             raw[2 * k + 1] = (uint16_t)lround(2030 + 1.5 * M_SQRT2 * sin(a - 0.6) * 0.066 / 3.3 * 4096 + noise);
         }
         raw[PM_VREF] = 1504;
+        raw[PM_TEMP] = 2048;
         pm_sample(&pm, raw);
         pm_process(&pm, &p);
         if (n > 20000) {
@@ -582,6 +585,22 @@ static void test_five_amp_motor()
     CHECK(b.state() == AQS_STATE_RUN && plant.max_rms_a < 1.2 * 12.5);
 }
 
+static void test_board_temperature()
+{
+    Bench b;
+    b.ms(1500);
+    for (double c : { -15.0, 0.0, 25.0, 48.0, 85.0, 115.0 }) {
+        plant.board_c = c;
+        b.ms(500);
+        CHECK(b.sys->link.telemetry_fresh(b.now));
+        CHECK(fabs(b.sys->link.telemetry().board_temp_dC / 10.0 - c) < 0.8);
+    }
+    plant.ntc_open = true;                      // reported as unknown, and nothing trips
+    b.ms(500);
+    CHECK(b.sys->link.telemetry().board_temp_dC == AQS_TEMP_NONE);
+    CHECK(b.sys->link.c3_faults() == 0);
+}
+
 int main(int argc, char **argv)
 {
     const struct { const char *name; void (*fn)(); } all[] = {
@@ -592,7 +611,7 @@ int main(int argc, char **argv)
         T(test_trips_without_arc), T(test_one_welded_path), T(test_triac_heat), T(test_esp_restart), T(test_c3_dies),
         T(test_enable_glitch), T(test_noise_on_the_line), T(test_stop_during_ramp), T(test_manual_mode),
         T(test_leaving_manual_stops), T(test_monitor_never_drives), T(test_bad_parameters),
-        T(test_five_amp_motor),
+        T(test_five_amp_motor), T(test_board_temperature),
     };
     // An argument picks tests by name, or "2/4" the second of four parts
     unsigned part = 0, parts = 0, index = 0;

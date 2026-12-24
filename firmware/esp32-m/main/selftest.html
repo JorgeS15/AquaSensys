@@ -40,7 +40,7 @@ const L={firmware:"Firmware",chip:"Chip",network:"Network",sd:"microSD card",adc
 version:"Version",build:"Build",model:"Model",type:"Device type",partition:"Running slot",mac:"MAC address",cpu:"CPU",flash:"Flash",uptime:"Uptime",
 reset:"Reset reason",heap:"Free memory",minheap:"Lowest free memory",mode:"Mode",apSsid:"Access point",apIp:"IP",clients:"Connected clients",
 wifi:"WiFi network",connected:"Connected",ip:"IP",rssi:"Signal",detected:"Detected",cardType:"Type",size:"Size",index:"Web interface (index.html)",
-config:"config.json",ui:"Web UI version",input:"Input",reading:"Reading",pulses:"Pulses since start",lpm:"Flow",rejected:"Rejected samples",supply:"5 V sensor supply",state:"State",online:"Linked",update:"Firmware update",mains:"Mains valid",order:"Phase order",freq:"Frequency",volts:"Voltages L1/L2/L3",amps:"Currents L1/L2/L3",faults:"Faults",frames:"Damaged frames",lost:"Links lost",
+config:"config.json",ui:"Web UI version",input:"Input",reading:"Reading",pulses:"Pulses since start",lpm:"Flow",rejected:"Rejected samples",supply:"5 V sensor supply",state:"State",online:"Linked",update:"Firmware update",mains:"Mains valid",order:"Phase order",freq:"Frequency",volts:"Voltages L1/L2/L3",amps:"Currents L1/L2/L3",faults:"Faults",frames:"Damaged frames",lost:"Links lost",c3temp:"Board temperature",
 yes:"yes",no:"no",none:"none",responding:"Responding",noResp:"Not responding: every channel reads ",fwUpdate:"Firmware update",files:"SD files",
 badConfig:"The settings can't be used, so the pump stays off: ",noSd:"No microSD card detected. The web interface and the settings (config.json) live on the card: insert a FAT32 card and restart the unit.",
 noIndex:"The microSD card has no web interface. Install sd-assets.zip below, or copy its files to the card.",
@@ -76,7 +76,7 @@ function render(d){
  const m=d.c3||{},three=(k,u,p)=>[1,2,3].map(i=>{const v=m[k+"_l"+i];return v===null||v===undefined?"—":v.toFixed(p)}).join(" / ")+" "+u;
  $("c3").innerHTML=f.device_type==="M"?"—":rows([["online",yn(!!m.c3_online)],["state",esc(m.motor_state||L.c3Offline)],["version",esc(m.c3_version||"—")],
   ["update",esc(m.c3_update||"—")+(m.c3_update_error?": "+esc(m.c3_update_error):"")],["mains",yn(!!m.mains_ok)],["order",esc(m.phase_order||"—")],
-  ["freq",num(m.frequency,"Hz")],["volts",three("voltage","V",0)],["amps",three("current","A",2)],
+  ["c3temp",num(m.temp_c3,"°C",1)],["freq",num(m.frequency,"Hz")],["volts",three("voltage","V",0)],["amps",three("current","A",2)],
   ["faults",(m.motor_faults||[]).length?`<b class="bad">${esc(m.motor_faults.join(", "))}</b>`:L.none],["frames",m.bad_frames??"—"],["lost",m.links_lost??"—"]]);
  const b=$("banner");let msg="",bad=false;
  if(!s.mounted){msg=L.noSd;bad=true}else if(s.config_problem){msg=L.badConfig+s.config_problem;bad=true}else if(!s.index_html){msg=L.noIndex}else if(n.mode==="ap"){msg=L.apMode}

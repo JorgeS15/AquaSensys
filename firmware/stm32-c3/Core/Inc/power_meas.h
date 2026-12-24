@@ -14,9 +14,9 @@
 #include "aqs_link.h"
 
 #define PM_SAMPLE_HZ    20000u
-#define PM_CHANNELS     7u      /* order of the ADC sequence, see pm_channel_t */
+#define PM_CHANNELS     8u
 
-typedef enum { PM_V1, PM_I1, PM_V2, PM_I2, PM_V3, PM_I3, PM_VREF } pm_channel_t;
+typedef enum { PM_V1, PM_I1, PM_V2, PM_I2, PM_V3, PM_I3, PM_VREF, PM_TEMP } pm_channel_t;
 
 /* Angles are fractions of a turn: 65536 = 360 degrees */
 #define PM_DEG(d) ((uint16_t)(((uint32_t)(d) * 65536u) / 360u))
@@ -36,6 +36,7 @@ typedef struct {
     uint16_t peak_cA[3];
     uint16_t frequency_cHz;
     uint16_t vdda_mV;
+    int16_t  board_temp_dC;         /* 0.1 C, AQS_TEMP_NONE without a sensor */
     bool     locked;                /* PLL follows the mains */
     bool     reversed;              /* L1-L3-L2 */
     bool     clipped;               /* a current passed the sensor's range */
@@ -71,6 +72,7 @@ void pm_sample(power_meas_t *pm, const uint16_t raw[PM_CHANNELS]);
 bool pm_process(power_meas_t *pm, const aqs_params_t *params);
 
 int32_t  pm_sin_q15(uint16_t angle);
+int16_t  pm_ntc_dC(uint32_t raw);
 uint32_t pm_isqrt(uint32_t v);
 
 #endif

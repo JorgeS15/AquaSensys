@@ -128,9 +128,10 @@ static void discovery()
         control_switch("override", "Manual Override", "mdi:account-wrench");
         sensor("current", "Motor Current", "A", "current", "mdi:current-ac", "current", true);
         sensor("voltage", "Mains Voltage", "V", "voltage", "mdi:sine-wave", "voltage", true);
+        sensor("c3_temperature", "Control Board Temperature", "°C", "temperature", "mdi:thermometer", "c3_temperature", true);
     } else {
         for (const char *o : { "motor", "main", "override" }) remove("switch", o);
-        for (const char *o : { "current", "voltage" }) remove("sensor", o);
+        for (const char *o : { "current", "voltage", "c3_temperature" }) remove("sensor", o);
     }
     button("reboot", "Reboot Device", "mdi:restart", "reboot/set");
     button("update_check", "Check for Firmware Update", "mdi:update", "update/check");

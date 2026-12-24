@@ -33,6 +33,11 @@ static void add_faults(JsonDocument &d, const char *key, const ControlState &s)
 static float amps(const ControlState &s, int i) { return s.telemetry_ok ? s.telemetry.current_cA[i] / 100.0f : NAN; }
 static float volts(const ControlState &s, int i) { return s.telemetry_ok ? s.telemetry.voltage_dV[i] / 10.0f : NAN; }
 
+static float board_temp(const ControlState &s)
+{
+    return s.telemetry_ok && s.telemetry.board_temp_dC != AQS_TEMP_NONE ? s.telemetry.board_temp_dC / 10.0f : NAN;
+}
+
 void json_update(JsonDocument &d)
 {
     const Config c = config_get();
@@ -95,6 +100,7 @@ void json_diagnostics(JsonDocument &d)
         d["motor_runtime_s"] = app_motor_seconds();
         d["motor_state"] = control_phase_name(s);
         d["c3_online"] = s.c3_online;
+        d["temp_c3"] = round_to(board_temp(s), 0.1f);
         if (s.c3_responding) {
             char v[16];
             snprintf(v, sizeof v, "%u.%u.%u", s.info.fw_major, s.info.fw_minor, s.info.fw_patch);
@@ -260,7 +266,7 @@ void json_selftest(JsonDocument &d)
     json_diagnostics(diag);
     JsonObject c3 = d["c3"].to<JsonObject>();
     for (const char *k : { "motor_state", "c3_online", "c3_version", "c3_update", "c3_update_error", "mains_ok",
-                           "phase_order", "frequency", "voltage_l1", "voltage_l2", "voltage_l3",
+                           "phase_order", "temp_c3", "frequency", "voltage_l1", "voltage_l2", "voltage_l3",
                            "current_l1", "current_l2", "current_l3", "motor_faults", "bad_frames", "links_lost" })
         if (!diag[k].isUnbound()) c3[k] = diag[k];
 }
@@ -282,6 +288,7 @@ void json_mqtt(JsonDocument &d)
         d["motor"] = s.motor ? "ON" : "OFF";
         d["override"] = s.manual ? "ON" : "OFF";
         d["main"] = s.main ? "ON" : "OFF";
+        d["c3_temperature"] = round_to(board_temp(s), 0.1f);
         d["current"] = round_to((amps(s, 0) + amps(s, 1) + amps(s, 2)) / 3, 0.01f);
         d["voltage"] = round_to((volts(s, 0) + volts(s, 1) + volts(s, 2)) / 3, 0.1f);
     }

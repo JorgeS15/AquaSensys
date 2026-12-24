@@ -104,6 +104,10 @@
                         <span class="reading-label"><span data-i18n="waterTemp">Water Temp</span></span>
                         <span class="reading-value"><span id="temp_water">0.00</span> <span class="reading-unit">°C</span></span>
                     </div>
+                    <div class="reading-tile hidden" id="tempC3Tile">
+                        <span class="reading-label" data-i18n="c3Temp">Control Board</span>
+                        <span class="reading-value"><span id="temp_c3">--</span> <span class="reading-unit">°C</span></span>
+                    </div>
                 </div>
             </section>
 
@@ -209,7 +213,9 @@
             // Only a Controller reports a Control Board
             const controller = data.c3_online !== undefined;
             document.getElementById('motorSection').classList.toggle('hidden', !controller);
+            document.getElementById('tempC3Tile').classList.toggle('hidden', !controller);
             if (controller) {
+                setText('temp_c3', fmt(data.temp_c3, 1));
                 ['l1', 'l2', 'l3'].forEach(p => setText('voltage_' + p, fmt(data['voltage_' + p], 0)));
                 setText('frequency', fmt(data.frequency, 1));
                 setText('c3_online', i18n(data.c3_online ? 'c3Online' : 'c3Offline'));

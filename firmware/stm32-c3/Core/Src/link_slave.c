@@ -126,6 +126,7 @@ void link_slave_tick(link_slave_t *l, bool enable, const pm_result_t *m, uint32_
             .frequency_cHz = m->locked ? m->frequency_cHz : 0,
             .overload_pct = ss_overload_pct(l->ss),
             .vdda_mV = m->vdda_mV,
+            .board_temp_dC = m->board_temp_dC,
             .uptime_s = now / 1000u,
         };
         for (int i = 0; i < 3; i++) {

@@ -146,9 +146,11 @@ typedef struct {
     uint16_t frequency_cHz;
     uint8_t  overload_pct;          /* 100 = trips */
     uint16_t vdda_mV;
+    int16_t  board_temp_dC;         /* Control Board, by the relays, 0.1 C */
     uint32_t uptime_s;
 } aqs_telemetry_t;
-#define AQS_TELEMETRY_SIZE 27u
+#define AQS_TELEMETRY_SIZE 29u
+#define AQS_TEMP_NONE INT16_MIN     /* no reading: sensor open, shorted or not fitted */
 
 typedef struct {
     uint8_t  type;

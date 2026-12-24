@@ -28,6 +28,8 @@ struct Plant {
     bool c3_dead = false;               // the firmware stopped running
     bool cable_cut = false;             // no serial, no ALIVE, no ENABLE
     double noise = 1.5;                 // counts
+    double board_c = 25;                // at the NTC
+    bool ntc_open = false;
 
     // State
     double t = 0;

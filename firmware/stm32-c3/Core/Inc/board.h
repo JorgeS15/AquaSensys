@@ -1,5 +1,5 @@
 /*
- * AquaSensys Control Board C3 v4.8.4, STM32G031K8T6: pins and peripherals.
+ * AquaSensys Control Board C3 v4.8.6, STM32G031K8T6: pins and peripherals.
  *
  *  PA0  ADC0  V_SENSE1     PA1  TRIAC1 (high = fire)
  *  PA4  ADC4  I_SENSE1     PA6  TRIAC2
@@ -8,6 +8,7 @@
  *  PB0  ADC8  V_SENSE3     PA15 EN_SENSE (ENABLE from the Monitor Board)
  *  PB2  ADC10 I_SENSE3     PB5  LED_COM (open drain, low = lit)
  *  PA9  USART1 TX          PB8  STM_ALIVE
+ *  PA2  ADC2  TEMP_BOARD (NTC by the relays, fitted from v4.8.6 on)
  *  PA10 USART1 RX          PA13/PA14 SWD, PA14 is also BOOT0
  *
  * The return of the triac opto-couplers and of the relay coils goes through a

@@ -1,6 +1,6 @@
 # AquaSensys v4 firmware
 
-For the Monitor Board v4.8.7 (ESP32-WROOM-32E) and the Control Board C3 v4.8.4
+For the Monitor Board v4.8.7 (ESP32-WROOM-32E) and the Control Board C3 v4.8.6
 (STM32G031K8T6). The v3 firmware stays in `code/`.
 
 > **Nothing here has run on hardware.** The control code passes its tests against
@@ -53,6 +53,10 @@ full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and th
 - The C3 stores no settings. The ESP32 sends them, so every C3 runs the same image.
 - The C3 firmware travels inside the ESP32's. When the versions differ and the main
   switch is off, the ESP32 programs the C3.
+- The C3 measures its own board with an NTC next to the relays (from C3 v4.8.6 on) and
+  sends it to the ESP32: Diagnostics, `/selftest` and Home Assistant show it. It is only
+  a reading, nothing trips on it, and it is not the temperature of the triacs. On an
+  older C3 the input is open and the value means nothing.
 - OUT1, OUT2 and the relay have no function yet and stay off.
 
 ## Differences from v3
@@ -86,7 +90,7 @@ With the C3 connected the Monitor Board's jack stays **empty**: the C3 powers it
    Measure how long the relays take to open after the coil is switched off. It must be
    well under `RELAY_OPEN_MS` (40 ms) in `soft_starter.c`; shorten that if it can be,
    because a jammed 5 A motor heats the triacs close to their limit in that time.
-7. The 1.5 A motor: rated current from its plate, short runs, measure the start
+7. With everything cold, compare the board temperature with a thermometer. Then the 1.5 A motor: rated current from its plate, short runs, measure the start
    current, triac and snubber temperature. The triac limits in `soft_starter.c` (40 J to
    trip, 15 J to restart) come from a simulation: correct them with what you measure. Then set `phase_order`.
 8. Trip each protection on purpose once: a phase missing, dry run, blocked supply.

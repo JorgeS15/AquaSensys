@@ -102,6 +102,8 @@ void Plant::step_50us()
         raw[2 * k + 1] = adc(1.65 - 0.008 * k + i[k] * 0.066);
     }
     raw[PM_VREF] = adc(1.212);
+    const double ntc = 10e3 * exp(3450 * (1 / (plant.board_c + 273.15) - 1 / 298.15));
+    raw[PM_TEMP] = adc(plant.ntc_open ? 3.3 : 3.3 * ntc / (ntc + 10e3));
     app_sample_isr(raw);
 
     static int div;

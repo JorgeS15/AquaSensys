@@ -81,7 +81,7 @@ static void pins_init(void)
     LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_10, LL_GPIO_PULL_UP);
     LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_9, LL_GPIO_MODE_ALTERNATE);
     LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_10, LL_GPIO_MODE_ALTERNATE);
-    /* PA0, PA4, PA5, PA7, PB0 and PB2 stay analog, as they are after reset */
+    /* PA0, PA2, PA4, PA5, PA7, PB0 and PB2 stay analog, as they are after reset */
 }
 
 /* ---- Clock: HSI16 -> PLL -> 64 MHz --------------------------------------- */
@@ -202,11 +202,11 @@ static void adc_init(void)
     LL_ADC_REG_SetSequencerConfigurable(ADC1, LL_ADC_REG_SEQ_FIXED);
     LL_ADC_REG_SetSequencerScanDirection(ADC1, LL_ADC_REG_SEQ_SCAN_DIR_FORWARD);
     LL_ADC_ClearFlag_CCRDY(ADC1);
-    LL_ADC_REG_SetSequencerChannels(ADC1, LL_ADC_CHANNEL_0 | LL_ADC_CHANNEL_4 | LL_ADC_CHANNEL_5 |
-                                          LL_ADC_CHANNEL_7 | LL_ADC_CHANNEL_8 | LL_ADC_CHANNEL_10 |
-                                          LL_ADC_CHANNEL_VREFINT);
+    LL_ADC_REG_SetSequencerChannels(ADC1, LL_ADC_CHANNEL_0 | LL_ADC_CHANNEL_2 | LL_ADC_CHANNEL_4 |
+                                          LL_ADC_CHANNEL_5 | LL_ADC_CHANNEL_7 | LL_ADC_CHANNEL_8 |
+                                          LL_ADC_CHANNEL_10 | LL_ADC_CHANNEL_VREFINT);
     while (!LL_ADC_IsActiveFlag_CCRDY(ADC1)) {}
-    /* 1.6 us per input; VREFINT needs at least 4 us of sampling. 15 us in all. */
+    /* 1.6 us per input; VREFINT needs at least 4 us of sampling. 17 us in all. */
     LL_ADC_SetSamplingTimeCommonChannels(ADC1, LL_ADC_SAMPLINGTIME_COMMON_1, LL_ADC_SAMPLINGTIME_39CYCLES_5);
     LL_ADC_SetSamplingTimeCommonChannels(ADC1, LL_ADC_SAMPLINGTIME_COMMON_2, LL_ADC_SAMPLINGTIME_160CYCLES_5);
     LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_VREFINT, LL_ADC_SAMPLINGTIME_COMMON_2);
@@ -242,9 +242,11 @@ static void adc_init(void)
 
 void DMA1_Channel1_IRQHandler(void)
 {
+    /* The sequence runs in channel order: 0, 2, 4, 5, 7, 8, 10, VREFINT */
+    static const uint8_t order[PM_CHANNELS] = { PM_V1, PM_TEMP, PM_I1, PM_V2, PM_I2, PM_V3, PM_I3, PM_VREF };
     LL_DMA_ClearFlag_TC1(DMA1);
     uint16_t raw[PM_CHANNELS];
-    for (unsigned i = 0; i < PM_CHANNELS; i++) raw[i] = adc_raw[i];
+    for (unsigned i = 0; i < PM_CHANNELS; i++) raw[order[i]] = adc_raw[i];
     app_sample_isr(raw);
 }
 

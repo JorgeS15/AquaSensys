@@ -215,6 +215,7 @@ uint8_t aqs_telemetry_pack(const aqs_telemetry_t *p, uint8_t *b)
     b = w16(b, p->frequency_cHz);
     b = w8(b, p->overload_pct);
     b = w16(b, p->vdda_mV);
+    b = w16(b, (uint16_t)p->board_temp_dC);
     w32(b, p->uptime_s);
     return AQS_TELEMETRY_SIZE;
 }
@@ -228,6 +229,7 @@ bool aqs_telemetry_unpack(aqs_telemetry_t *p, const uint8_t *b, uint8_t len)
     p->frequency_cHz = r16(&b);
     p->overload_pct = r8(&b);
     p->vdda_mV = r16(&b);
+    p->board_temp_dC = (int16_t)r16(&b);
     p->uptime_s = r32(&b);
     return true;
 }

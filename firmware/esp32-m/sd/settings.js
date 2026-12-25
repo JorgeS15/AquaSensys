@@ -139,7 +139,13 @@ function populateFormFields(config) {
   // Show the default a blank field resolves to — it depends on the device type
   const isMonitor = config.device_type === 'M';
   document.getElementById('motorCard').classList.toggle('hidden', isMonitor);
-  document.getElementById('device_name').placeholder = isMonitor ? 'AquaSensys M' : 'AquaSensys C3';
+  document.getElementById('device_name').placeholder = 'AquaSensys ' + (isMonitor ? 'M' : config.board || 'C');
+  // The board says which one it is; until then every field shows, with the widest limits
+  const c1 = config.board === 'C1';
+  document.querySelectorAll('.c3-only').forEach(el => el.classList.toggle('hidden', c1));
+  const rated = document.getElementById('motor_rated_current');
+  rated.min = c1 ? 1 : 0.3;
+  rated.max = config.board === 'C3' ? 5 : 16;
   document.getElementById('device_id').placeholder = isMonitor ? 'aquasensys-m' : 'aquasensys';
   document.getElementById('connection_size').value = config.connection_size === '1' ? '1' : '3/4';
   document.getElementById('flow_k_factor').value = config.flow_k_factor ?? 0;
@@ -400,7 +406,7 @@ function showNotification(messageKey, type = 'info', detail = '') {
 }
 
 // Initialize when DOM is loaded
-// Header shows which unit this is ("AquaSensys C3" / "AquaSensys M")
+// Header shows which unit this is ("AquaSensys C1", "C3" or "M")
 function loadDeviceName() {
   fetch('/api/device')
     .then(r => r.ok ? r.json() : null)

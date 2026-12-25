@@ -27,7 +27,7 @@ const C3Image &c3_image()
         i.data = image_start;
         i.size = (size_t)(image_end - image_start);
         const uint8_t *info = i.data + kInfoAt;
-        i.valid = i.size > 1024 && i.size <= kFlashSize && !memcmp(info, "AQC3", 4) && info[7] == AQS_BOARD_C3;
+        i.valid = i.size > 1024 && i.size <= kFlashSize && !memcmp(info, "AQCB", 4);
         if (i.valid) { i.major = info[4]; i.minor = info[5]; i.patch = info[6]; }
         return i;
     }();

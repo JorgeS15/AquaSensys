@@ -9,6 +9,7 @@
 #include "plant.hpp"
 #include "pump_system.hpp"
 extern "C" {
+#include "board.h"
 #include "firing.h"
 #include "power_meas.h"
 }
@@ -30,9 +31,9 @@ struct Bench {
     int starts = 0;
     bool was_on = false;
 
-    explicit Bench(const aqs_params_t *custom = nullptr)
+    explicit Bench(const aqs_params_t *custom = nullptr, const Plant &p = Plant{})
     {
-        plant_reset();
+        plant_reset(p);
         boot(custom);
     }
     void boot(const aqs_params_t *custom = nullptr)
@@ -43,10 +44,7 @@ struct Bench {
             [this] { return rnd = rnd * 1103515245u + 12345u; } });
         settings.controller = true;
         sys->pump.configure(settings);
-        aqs_params_t p;
-        aqs_params_default(&p);
-        if (custom) p = *custom;
-        sys->link.set_params(p);
+        if (custom) sys->link.set_params([p = *custom](uint8_t) { return p; });
         plant.enable_master = false;
     }
     void ms(int n)
@@ -126,8 +124,8 @@ static void test_messages_roundtrip()
 {
     uint8_t b[AQS_LINK_MAX_PAYLOAD];
     aqs_params_t p, q;
-    aqs_params_default(&p);
-    CHECK(aqs_params_valid(&p));
+    aqs_params_default(&p, AQS_BOARD_C3);
+    CHECK(aqs_params_valid(&p, AQS_BOARD_C3));
     p.phase_shift_cdeg = -250;
     CHECK(aqs_params_pack(&p, b) == AQS_PARAMS_SIZE);
     memset(&q, 0xEE, sizeof q);
@@ -136,7 +134,7 @@ static void test_messages_roundtrip()
           q.motor_current_cA == p.motor_current_cA && q.voltage_max_V == p.voltage_max_V);
     CHECK(!aqs_params_unpack(&q, b, AQS_PARAMS_SIZE - 1));
     p.motor_current_cA = 800;
-    CHECK(!aqs_params_valid(&p));
+    CHECK(!aqs_params_valid(&p, AQS_BOARD_C3));
     aqs_telemetry_t t{}, u{};
     t.current_cA[2] = 321; t.vdda_mV = 3301; t.uptime_s = 123456; t.overload_pct = 7;
     t.board_temp_dC = -57;
@@ -151,8 +149,8 @@ static void measure(bool reversed, double hz, double volt)
 {
     static power_meas_t pm;
     aqs_params_t p;
-    aqs_params_default(&p);
-    pm_init(&pm, 1655);
+    aqs_params_default(&p, AQS_BOARD_C3);
+    pm_init(&pm, 3, 1655);
     double worst = 0;
     for (int n = 0; n < 40000; n++) {
         const double w = 2 * M_PI * hz * n / 20000.0 + 2.0;
@@ -200,11 +198,11 @@ static void test_firing_overlap()
         for (int deg = 26; deg <= 140; deg++) {
             int two = 0;
             for (int a = 0; a < 360; a++)
-                two += __builtin_popcount(firing_gates(GATES_PHASE, PM_DEG(a), PM_DEG(deg), rev)) >= 2;
+                two += __builtin_popcount(firing_gates(GATES_PHASE, 3, PM_DEG(a), PM_DEG(deg), rev)) >= 2;
             CHECK(two >= 40);
         }
-    CHECK(firing_gates(GATES_OFF, 0, 0, false) == 0);
-    CHECK(firing_gates(GATES_FULL, 123, 0, false) == 7);
+    CHECK(firing_gates(GATES_OFF, 3, 0, 0, false) == 0);
+    CHECK(firing_gates(GATES_FULL, 3, 123, 0, false) == 7);
 }
 
 // ---- The whole system ---------------------------------------------------------------
@@ -246,7 +244,7 @@ static void test_reversed_supply_and_60hz()
         CHECK(b.state() == AQS_STATE_RUN);
         CHECK(b.sys->link.status().flags & AQS_FLAG_REVERSED); }
     aqs_params_t p;
-    aqs_params_default(&p);
+    aqs_params_default(&p, AQS_BOARD_C3);
     p.phase_order = 1;                          // installer fixed the order: refuse the other
     Bench c(&p);
     plant.reversed = true;
@@ -361,7 +359,7 @@ static void test_one_welded_path()
 static void test_triac_heat()
 {
     aqs_params_t p;
-    aqs_params_default(&p);
+    aqs_params_default(&p, AQS_BOARD_C3);
     p.motor_current_cA = 500;
     p.ramp_limit_cA = 1250;
     p.ramp_max_ms = 15000;          // so that only the heat can stop it
@@ -564,7 +562,7 @@ static void test_monitor_never_drives()
 static void test_bad_parameters()
 {
     aqs_params_t p;
-    aqs_params_default(&p);
+    aqs_params_default(&p, AQS_BOARD_C3);
     p.motor_current_cA = 900;
     Bench b(&p);
     b.run_up();
@@ -574,7 +572,7 @@ static void test_bad_parameters()
 static void test_five_amp_motor()
 {
     aqs_params_t p;
-    aqs_params_default(&p);
+    aqs_params_default(&p, AQS_BOARD_C3);
     p.motor_current_cA = 500;
     p.ramp_limit_cA = 1250;
     Bench b(&p);
@@ -601,6 +599,193 @@ static void test_board_temperature()
     CHECK(b.sys->link.c3_faults() == 0);
 }
 
+// ---- One firmware, two boards -----------------------------------------------------
+static Plant c1_plant(double rated = 10)
+{
+    Plant p;
+    p.board = 1;
+    p.strap_c1 = true;
+    p.strap_c3 = false;
+    p.rated_a = rated;
+    return p;
+}
+static aqs_params_t c1_params(int rated_a, int limit_a = 0)
+{
+    aqs_params_t p;
+    aqs_params_default(&p, AQS_BOARD_C1);
+    p.motor_current_cA = (uint16_t)(rated_a * 100);
+    p.ramp_limit_cA = (uint16_t)(limit_a ? limit_a * 100 : rated_a * 250);
+    p.min_current_cA = (uint16_t)(rated_a * 15 > 40 ? rated_a * 15 : 40);
+    return p;
+}
+
+static void test_which_board()
+{
+    CHECK(board_judge(true, false, 2) == AQS_BOARD_C1);
+    CHECK(board_judge(false, true, 0) == AQS_BOARD_C3);
+    // Every other answer is no answer: no jumper, a bridge over both, a jumper of the other board
+    for (int bits = 0; bits < 4; bits++) for (unsigned floating = 0; floating < 3; floating++) {
+        const bool a = bits & 1, b = bits & 2;
+        if ((a && !b && floating == 2) || (b && !a && floating == 0)) continue;
+        CHECK(board_judge(a, b, floating) == AQS_BOARD_UNKNOWN);
+    }
+    for (int board : { 1, 3 }) for (int bits = 0; bits < 4; bits++) {
+        Plant p = board == 1 ? c1_plant() : Plant{};
+        p.strap_c1 = bits & 1;
+        p.strap_c3 = bits & 2;
+        Bench b(nullptr, p);
+        b.ms(1500);
+        const bool right = bits == (board == 1 ? 1 : 2);
+        CHECK(b.sys->link.board() == (right ? board : AQS_BOARD_UNKNOWN));
+        CHECK(b.sys->link.online() == right);
+        if (right) continue;
+        CHECK(b.sys->link.fault() == C3Link::Fault::WrongBoard);
+        for (int k = 0; k < 2; k++) {               // and no amount of insisting starts it
+            b.sys->pump.set_main(true);
+            b.ms(4000);
+        }
+        // Not even the enable line and a start of its own
+        plant.enable_master = true;
+        for (int k = 0; k < 40000; k++) plant.step_50us();
+        CHECK(b.starts == 0 && !plant.gates && !plant.relay_cmd && plant.max_rms_a == 0);
+    }
+    // Neither board takes the other's parameters
+    aqs_params_t p1 = c1_params(4), p3;
+    aqs_params_default(&p3, AQS_BOARD_C3);
+    CHECK(aqs_params_valid(&p1, AQS_BOARD_C1) && !aqs_params_valid(&p1, AQS_BOARD_C3));
+    CHECK(aqs_params_valid(&p3, AQS_BOARD_C3) && !aqs_params_valid(&p3, AQS_BOARD_C1));
+    CHECK(!aqs_params_valid(&p3, AQS_BOARD_UNKNOWN));
+    p1 = c1_params(17);
+    CHECK(!aqs_params_valid(&p1, AQS_BOARD_C1));
+}
+
+static void test_c1_measurement()
+{
+    for (double hz : { 49.5, 50.0, 60.0 }) for (double phase0 : { 0.3, 2.5 }) {
+        Plant p = c1_plant();
+        p.hz = hz;
+        p.phase0 = phase0;
+        p.rated_a = 10;
+        const aqs_params_t par = c1_params(10);
+        Bench b(&par, p);
+        b.run_up();
+        CHECK(b.state() == AQS_STATE_RUN);
+        const aqs_telemetry_t &t = b.sys->link.telemetry();
+        CHECK(fabs(t.frequency_cHz - hz * 100) < 10);
+        CHECK(fabs(t.voltage_dV[0] - 2300) < 46);
+        CHECK(fabs(t.current_cA[0] / 100.0 - plant.rms[0]) < 0.3);
+        CHECK(!t.voltage_dV[1] && !t.voltage_dV[2] && !t.current_cA[1] && !t.current_cA[2]);
+        CHECK(!(b.sys->link.status().flags & AQS_FLAG_REVERSED));
+    }
+}
+
+// The gates must follow the mains: the angle that the single-phase PLL gives
+static void test_c1_firing_angle()
+{
+    for (double hz : { 50.0, 60.0 }) {
+        static power_meas_t pm;
+        aqs_params_t p = c1_params(10);
+        pm_init(&pm, 1, 1655);
+        double worst = 0;
+        for (int n = 0; n < 40000; n++) {
+            const double w = 2 * M_PI * hz * n / 20000.0 + 2.0;
+            uint16_t raw[PM_CHANNELS];
+            for (uint16_t &r : raw) r = (uint16_t)(rand() % 4096);
+            raw[PM_V1] = (uint16_t)lround(2060 + 1352 * sin(w) + rand() % 7 - 3);
+            raw[PM_I1] = 2110;
+            raw[PM_VREF] = 1504;
+            pm_sample(&pm, raw);
+            pm_process(&pm, &p);
+            if (n > 20000) worst = std::max(worst, fabs(remainder((pm.theta / 4294967296.0 - w / (2 * M_PI)) * 360, 360)));
+        }
+        printf("    %g Hz: worst angle error %.2f degrees\n", hz, worst);
+        CHECK(pm.result.locked && worst < 3.0);     // theta is a sample ahead here: 1 degree of it
+    }
+    for (int deg = 26; deg <= 140; deg++) for (int a = 0; a < 360; a++) {
+        const uint8_t g = firing_gates(GATES_PHASE, 1, PM_DEG(a), PM_DEG(deg), false);
+        CHECK(g == (a % 180 >= deg && a % 180 < 170));
+    }
+    CHECK(firing_gates(GATES_FULL, 1, 123, 0, false) == 1 && firing_gates(GATES_OFF, 1, 123, 0, false) == 0);
+}
+
+static void test_c1_cycle()
+{
+    for (int rated : { 2, 10, 16 }) {
+        const aqs_params_t p = c1_params(rated);
+        Bench b(&p, c1_plant(rated));
+        b.ms(1500);
+        CHECK(b.sys->link.board() == AQS_BOARD_C1 && b.sys->link.can_start());
+        b.sys->pump.set_main(true);
+        b.ms(4500);
+        printf("    %d A motor: peak RMS %.1f A, state %d, faults 0x%x, heat %u %%\n", rated, plant.max_rms_a,
+               b.state(), b.sys->link.c3_faults(), b.sys->link.telemetry().overload_pct);
+        CHECK(b.state() == AQS_STATE_RUN && plant.relay_closed && !plant.gates && plant.speed > 0.9);
+        CHECK(plant.max_rms_a < 3.0 * rated);
+        b.pressure = 3.6f;
+        b.ms(1000);
+        CHECK(b.all_off() && b.state() == AQS_STATE_IDLE && !plant.arc && !b.sys->pump.error());
+    }
+}
+
+static void test_c1_faults()
+{
+    const aqs_params_t p = c1_params(16);
+    const auto trips = [&](const char *what, const Act &brk, uint16_t fault, int ms) {
+        Bench b(&p, c1_plant(16));
+        b.run_up();
+        CHECK(b.state() == AQS_STATE_RUN);
+        brk(b);
+        b.ms(ms);
+        printf("    %s: faults 0x%x\n", what, b.sys->link.c3_faults());
+        CHECK(b.all_off() && b.sys->pump.latched() && (b.sys->link.c3_faults() & fault));
+        CHECK(!plant.arc);
+    };
+    // 6 x 16 A is beyond the sensor: still a jam, and still within half a second
+    trips("jam", [](Bench &) { plant.jammed = true; }, AQS_FAULT_LOCKED_ROTOR, 600);
+    trips("mains gone", [](Bench &) { plant.volts[0] = 0; }, AQS_FAULT_PHASE_LOSS, 600);
+    trips("low voltage", [](Bench &) { plant.volts[0] = 180; }, AQS_FAULT_VOLTAGE, 1500);
+    trips("relays open", [](Bench &) { plant.stuck_open_relay = 0; plant.relay_closed = false; }, AQS_FAULT_BYPASS, 600);
+    trips("enable lost", [](Bench &) { plant.enable_master = false; plant.step_50us(); plant.step_50us(); plant.arc = false; },
+          AQS_FAULT_ENABLE_LOST, 600);
+    {   Plant q = c1_plant(16);
+        q.jammed = true;
+        Bench b(&p, q);
+        b.run_up();
+        b.ms(1500);
+        CHECK(b.all_off() && b.sys->pump.latched()); }
+    {   Plant q = c1_plant(16);
+        q.motor_connected = false;
+        Bench b(&p, q);
+        b.run_up();
+        CHECK(b.all_off() && (b.sys->link.c3_faults() & AQS_FAULT_NO_MOTOR)); }
+    {   Plant q = c1_plant(16);             // a welded relay runs the motor by itself: reported at once
+        q.welded_relay = 0;
+        Bench b(&p, q);
+        b.ms(2500);
+        CHECK((b.sys->link.c3_faults() & AQS_FAULT_CURRENT_OFF) && !b.sys->link.can_start()); }
+    {   const aqs_params_t too_much = c1_params(17);
+        Bench b(&too_much, c1_plant(16));
+        b.run_up();
+        CHECK(b.starts == 0 && b.sys->link.fault() == C3Link::Fault::BadParams); }
+}
+
+static void test_c1_triac_heat()
+{
+    aqs_params_t p = c1_params(16);
+    p.ramp_max_ms = 15000;
+    p.overload_class_s = 20;
+    Plant q = c1_plant(16);
+    q.jammed = true;
+    Bench b(&p, q);
+    b.ms(1500);
+    b.sys->pump.set_main(true);
+    int on = 0;
+    for (; on < 14000 && !b.sys->pump.latched(); on += 10) b.ms(10);
+    printf("    jammed 16 A motor: tripped after %.1f s, faults 0x%x, peak RMS %.1f A\n", on / 1000.0,
+           b.sys->link.c3_faults(), plant.max_rms_a);
+    CHECK(b.sys->link.c3_faults() == AQS_FAULT_OVERLOAD && on < 12000);
+}
+
 int main(int argc, char **argv)
 {
     const struct { const char *name; void (*fn)(); } all[] = {
@@ -612,6 +797,8 @@ int main(int argc, char **argv)
         T(test_enable_glitch), T(test_noise_on_the_line), T(test_stop_during_ramp), T(test_manual_mode),
         T(test_leaving_manual_stops), T(test_monitor_never_drives), T(test_bad_parameters),
         T(test_five_amp_motor), T(test_board_temperature),
+        T(test_which_board), T(test_c1_measurement), T(test_c1_firing_angle), T(test_c1_cycle), T(test_c1_faults),
+        T(test_c1_triac_heat),
     };
     // An argument picks tests by name, or "2/4" the second of four parts
     unsigned part = 0, parts = 0, index = 0;

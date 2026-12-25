@@ -1,4 +1,5 @@
-/* AquaSensys Control Board C3: three-phase soft starter with bypass.
+/* AquaSensys Control Boards C1 and C3: soft starter with bypass, for one phase
+ * or three. The same image runs on both and asks the jumper which one it is.
  * Ties the modules together; the host tests run this file too. */
 #include "board.h"
 #include "firing.h"
@@ -11,14 +12,26 @@
  * vector table: it refuses to write anything that does not carry it. */
 typedef struct {
     char    magic[4];
-    uint8_t major, minor, patch, board;
+    uint8_t major, minor, patch, reserved;
 } image_info_t;
 __attribute__((section(".aqs_info"), used))
-const image_info_t image_info = { {'A','Q','C','3'}, C3_FW_MAJOR, C3_FW_MINOR, C3_FW_PATCH, AQS_BOARD_C3 };
+const image_info_t image_info = { {'A','Q','C','B'}, C3_FW_MAJOR, C3_FW_MINOR, C3_FW_PATCH, 0 };
 
 static power_meas_t   pm;
 static soft_starter_t ss;
 static link_slave_t   link;
+static uint8_t        phases;
+
+/* The jumper grounds one of two pins, so a missing one, a bridge over both and a
+ * broken track all read as "unknown". It must also agree with the board: phases
+ * 2 and 3 have no current sensors on a C1. The wrong answer would scale the
+ * current three times too low and leave the motor without protection. */
+uint8_t board_judge(bool c1_strap, bool c3_strap, unsigned floating)
+{
+    if (c1_strap && !c3_strap && floating == 2) return AQS_BOARD_C1;
+    if (c3_strap && !c1_strap && floating == 0) return AQS_BOARD_C3;
+    return AQS_BOARD_UNKNOWN;
+}
 
 /* Main loop -> interrupt */
 static volatile uint8_t  gate_mode = GATES_OFF;
@@ -50,7 +63,7 @@ void app_sample_isr(const uint16_t raw[PM_CHANNELS])
     if (enable_dropped || loop_age > 20) allowed = false;
 
     uint16_t theta = (uint16_t)((pm.theta >> 16) + phase_shift);
-    board_set_gates(allowed ? firing_gates((gate_mode_t)gate_mode, theta, firing_angle, reversed) : 0);
+    board_set_gates(allowed ? firing_gates((gate_mode_t)gate_mode, phases, theta, firing_angle, reversed) : 0);
     board_set_bypass(allowed && bypass);
 }
 
@@ -68,15 +81,18 @@ static bool alive, cycle;
 
 void app_init(void)
 {
-    pm_init(&pm, board_vrefint_cal());
     board_init();
-    ss_init(&ss, board_was_watchdog());
+    const aqs_board_t *b = aqs_board(board_id());
+    phases = b ? b->phases : 3;
+    pm_init(&pm, phases, board_vrefint_cal());
+    ss_init(&ss, board_id(), board_was_watchdog());
     const aqs_info_t info = {
         .fw_major = C3_FW_MAJOR, .fw_minor = C3_FW_MINOR, .fw_patch = C3_FW_PATCH,
-        .board = AQS_BOARD_C3, .reset_flags = board_reset_flags(),
+        .board = board_id(), .reset_flags = board_reset_flags(),
     };
     link_slave_init(&link, &ss, board_uart_send, &info);
     last = board_ms();
+    board_start_sampling();
 }
 
 /* One pass of the main loop */

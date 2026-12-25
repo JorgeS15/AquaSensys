@@ -1,9 +1,9 @@
-# The C3 image to embed: -DC3_BIN=<file>, or the one built in ../stm32-c3.
+# The C3 image to embed: -DC3_BIN=<file>, or the one built in ../stm32-c.
 # Without it a placeholder goes in and the C3 updater stays off.
 set(c3_embedded "${CMAKE_CURRENT_BINARY_DIR}/c3_firmware.bin")
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
   if(NOT C3_BIN)
-    set(C3_BIN "${CMAKE_CURRENT_LIST_DIR}/../../stm32-c3/build/aquasensys-c3.bin")
+    set(C3_BIN "${CMAKE_CURRENT_LIST_DIR}/../../stm32-c/build/aquasensys-c.bin")
   endif()
   if(EXISTS "${C3_BIN}")
     configure_file("${C3_BIN}" "${c3_embedded}" COPYONLY)

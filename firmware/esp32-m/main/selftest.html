@@ -36,7 +36,7 @@ button:disabled{opacity:.5}#zipmsg{margin-top:8px}
 </div>
 <div class="sub" id="err" style="margin-top:12px"></div>
 </main><script>
-const L={firmware:"Firmware",chip:"Chip",network:"Network",sd:"microSD card",adc:"ADC (MCP3204)",c3:"Control Board C3",flow:"Flow sensor",tools:"Tools",
+const L={firmware:"Firmware",chip:"Chip",network:"Network",sd:"microSD card",adc:"ADC (MCP3204)",c3:"Control Board",board:"Board",flow:"Flow sensor",tools:"Tools",
 version:"Version",build:"Build",model:"Model",type:"Device type",partition:"Running slot",mac:"MAC address",cpu:"CPU",flash:"Flash",uptime:"Uptime",
 reset:"Reset reason",heap:"Free memory",minheap:"Lowest free memory",mode:"Mode",apSsid:"Access point",apIp:"IP",clients:"Connected clients",
 wifi:"WiFi network",connected:"Connected",ip:"IP",rssi:"Signal",detected:"Detected",cardType:"Type",size:"Size",index:"Web interface (index.html)",
@@ -74,7 +74,7 @@ function render(d){
  $("adc").innerHTML=a.channels.map(ch=>{const r=READ[ch.name];return `<tr><td>${ch.ch}</td><td>${L[ch.name]||ch.name}</td><td class="n">${ch.raw}</td><td class="n">${ch.v.toFixed(3)}</td><td class="n">${r?num(x[r[0]],r[1],r[2]):""}</td></tr>`}).join("");
  $("flow").innerHTML=rows([["pulses",x.flow_pulses],["lpm",num(x.flow_lpm,"L/min",1)],["rejected",x.flow_rejected],["supply",yn(x.supply_ok)]]);
  const m=d.c3||{},three=(k,u,p)=>[1,2,3].map(i=>{const v=m[k+"_l"+i];return v===null||v===undefined?"—":v.toFixed(p)}).join(" / ")+" "+u;
- $("c3").innerHTML=f.device_type==="M"?"—":rows([["online",yn(!!m.c3_online)],["state",esc(m.motor_state||L.c3Offline)],["version",esc(m.c3_version||"—")],
+ $("c3").innerHTML=f.device_type==="M"?"—":rows([["online",yn(!!m.c3_online)],["board",esc(m.c3_board||"—")],["state",esc(m.motor_state||L.c3Offline)],["version",esc(m.c3_version||"—")],
   ["update",esc(m.c3_update||"—")+(m.c3_update_error?": "+esc(m.c3_update_error):"")],["mains",yn(!!m.mains_ok)],["order",esc(m.phase_order||"—")],
   ["c3temp",num(m.temp_c3,"°C",1)],["freq",num(m.frequency,"Hz")],["volts",three("voltage","V",0)],["amps",three("current","A",2)],
   ["faults",(m.motor_faults||[]).length?`<b class="bad">${esc(m.motor_faults.join(", "))}</b>`:L.none],["frames",m.bad_frames??"—"],["lost",m.links_lost??"—"]]);

@@ -17,6 +17,7 @@
 #define SYSCLK_HZ 64000000u
 
 static volatile uint32_t ms;
+static uint8_t id;
 static uint32_t reset_flags;
 static volatile uint16_t adc_raw[PM_CHANNELS];
 
@@ -116,6 +117,37 @@ static void clock_init(void)
 static void wait_us(uint32_t us)
 {
     for (volatile uint32_t n = us * (SYSCLK_HZ / 4000000u); n; n--) {}
+}
+
+/* ---- Which board ---------------------------------------------------------- */
+static bool strapped(uint32_t pin) { return !LL_GPIO_IsInputPinSet(GPIOB, pin); }
+
+/* Whether nothing drives a pin: then it follows the weak pull. The current
+ * sensors of phases 2 and 3 hold theirs at half the supply through 1 k. */
+static bool floats(GPIO_TypeDef *port, uint32_t pin)
+{
+    LL_GPIO_SetPinPull(port, pin, LL_GPIO_PULL_UP);
+    LL_GPIO_SetPinMode(port, pin, LL_GPIO_MODE_INPUT);
+    wait_us(1000);
+    bool up = LL_GPIO_IsInputPinSet(port, pin);
+    LL_GPIO_SetPinPull(port, pin, LL_GPIO_PULL_DOWN);
+    wait_us(1000);
+    bool down = LL_GPIO_IsInputPinSet(port, pin);
+    LL_GPIO_SetPinMode(port, pin, LL_GPIO_MODE_ANALOG);
+    LL_GPIO_SetPinPull(port, pin, LL_GPIO_PULL_NO);
+    return up && !down;
+}
+
+/* Before the ADC and the watchdog start */
+static void identify(void)
+{
+    LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_3, LL_GPIO_PULL_UP);
+    LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_4, LL_GPIO_PULL_UP);
+    LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_3, LL_GPIO_MODE_INPUT);
+    LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_4, LL_GPIO_MODE_INPUT);
+    unsigned floating = floats(GPIOA, LL_GPIO_PIN_7);
+    floating += floats(GPIOB, LL_GPIO_PIN_2);
+    id = board_judge(strapped(LL_GPIO_PIN_3), strapped(LL_GPIO_PIN_4), floating);
 }
 
 /* ---- Serial -------------------------------------------------------------- */
@@ -273,14 +305,16 @@ void board_init(void)
     RCC->CSR |= RCC_CSR_RMVF;
     option_bytes_check();
     clock_init();
+    identify();
     /* So a debugger halt does not end in a reset; ignored without one */
     LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_DBGMCU);
     DBG->APBFZ1 |= DBG_APB_FZ1_DBG_IWDG_STOP;
     uart_init();
     watchdog_init();
     __enable_irq();
-    adc_init();
 }
+
+void board_start_sampling(void) { adc_init(); }
 
 void SysTick_Handler(void) { ms++; }
 
@@ -292,6 +326,7 @@ void HardFault_Handler(void)
     for (;;) {}
 }
 
+uint8_t board_id(void) { return id; }
 uint32_t board_ms(void) { return ms; }
 uint32_t board_reset_flags(void) { return reset_flags; }
 bool board_was_watchdog(void) { return (reset_flags & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) != 0; }

@@ -1,36 +1,62 @@
 # AquaSensys v4 firmware
 
-For the Monitor Board v4.8.7 (ESP32-WROOM-32E) and the Control Board C3 v4.8.6
-(STM32G031K8T6). The v3 firmware stays in `code/`.
+For the Monitor Board v4.8.7 (ESP32-WROOM-32E) and the Control Boards C3 (three
+phases, from v4.8.7) and C1 (single phase, from v4.9.5), both with an STM32G031K8T6.
+One ESP32 image and one STM32 image serve every unit. The v3 firmware stays in `code/`.
 
 > **Nothing here has run on hardware.** The control code passes its tests against
-> a simulated motor, and both firmwares compile. Follow the bench checklist below
-> before connecting a pump. The C3 carries 400 V.
+> simulated motors, and both firmwares compile. Follow the bench checklist below
+> before connecting a pump. The C3 carries 400 V, the C1 230 V, heatsink included.
 
 | Folder | What it is |
 |---|---|
 | `esp32-m/` | Monitor Board, ESP-IDF 6.1: sensors, web, MQTT, microSD, updates |
 | `esp32-m/components/pump_logic/` | When the pump runs, and the ESP32 side of the link |
 | `esp32-m/sd/` | Web UI, goes on the microSD card |
-| `stm32-c3/` | Control Board: soft start, relays, motor protection |
+| `stm32-c/` | Control Boards C1 and C3: soft start, relays, motor protection |
 | `shared/` | The serial protocol, compiled into both |
 | `tests/` | Runs the real control code on a PC with a simulated motor |
 
 ## Building
 
 ```sh
-cd firmware/stm32-c3 && cmake --preset release && cmake --build --preset release
-cd ../esp32-m && idf.py build                  # the C3 image goes inside this one
+cd firmware/stm32-c && cmake --preset release && cmake --build --preset release
+cd ../esp32-m && idf.py build                  # the STM32 image goes inside this one
 cd ../tests && cmake -S . -B build && cmake --build build && ctest --test-dir build -j4
 ```
 
-`stm32-c3` opens in STM32CubeIDE, or VS Code with the STM32Cube extension, as a CMake
+`stm32-c` opens in STM32CubeIDE, or VS Code with the STM32Cube extension, as a CMake
 project. It uses ST's low-layer drivers, fetched from ST's repositories. There is no
 CubeMX `.ioc` file: the pins and timers are set in `Core/Src/board.c`.
 
 GitHub Actions builds all of it (`build-v4.yml`). The artifact
 `aquasensys-v4-test-build` has the firmware for an update (`aquasensys-m.bin`), the
 full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and the web UI.
+
+## C1 or C3
+
+The STM32 finds out at power-on which board it is on, and tells the ESP32. "The C3" in
+the code and in the rest of this file means the Control Board, whichever it is.
+
+| | C1 | C3 |
+|---|---|---|
+| Jumper JP1 | grounds PB3 | grounds PB4 |
+| Phases | 1, motor to neutral | 3, no neutral |
+| Motor | 1 to 16 A | 0.3 to 5 A |
+| Current sensor | ACS724 65 A, fixed | ACS725 20 A or 30 A (`current_sensor`) |
+
+- JP1 is a solder jumper that the board's own copper already sets, so an assembled board
+  needs nothing done to it.
+- A missing jumper, both sides bridged, or a jumper that does not fit the board (the
+  STM32 looks for the current sensors of phases 2 and 3) all block the motor, with the
+  fault `wrong_board`. The scale of the current sensors differs three times between the
+  boards: with the wrong one the overload protection would not work.
+- The STM32 refuses motor settings outside its own board's limits, whatever the ESP32 sends.
+- On the C1 the two relays are in parallel: if only one closes, nothing shows it. A
+  welded relay or shorted triac runs the motor at once and is reported, but the board
+  cannot stop it: that takes the breaker upstream.
+- A single-phase motor with a starting capacitor may not get going under the start limit
+  of 2.5 times the rated current. Not known until it is tried.
 
 ## How it behaves
 
@@ -43,7 +69,7 @@ full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and th
   about 0.2 s) counts as a fault.
 - The ENABLE line (GPIO25) and a heartbeat on the serial link must both be there for
   the C3 to drive the motor. If either goes, the C3 stops the motor by itself.
-- Before every start the C3 fires each triac alone for 60 ms. On a sound board nothing
+- Before every start a C3 fires each triac alone for 60 ms. On a sound board nothing
   flows; a welded relay or a shorted triac shows up as current and stops the start.
 - With the relays closed, a fault first hands the current to the triacs, so the relays
   open without an arc. Losing ENABLE or the link, or a fault of the control itself, cuts
@@ -53,10 +79,9 @@ full image for a first flash over serial at 0x0 (`aquasensys-m-full.bin`) and th
 - The C3 stores no settings. The ESP32 sends them, so every C3 runs the same image.
 - The C3 firmware travels inside the ESP32's. When the versions differ and the main
   switch is off, the ESP32 programs the C3.
-- The C3 measures its own board with an NTC next to the relays (from C3 v4.8.6 on) and
+- The C3 measures its own board with an NTC next to the relays and
   sends it to the ESP32: Diagnostics, `/selftest` and Home Assistant show it. It is only
-  a reading, nothing trips on it, and it is not the temperature of the triacs. On an
-  older C3 the input is open and the value means nothing.
+  a reading, nothing trips on it, and it is not the temperature of the triacs.
 - OUT1, OUT2 and the relay have no function yet and stay off.
 
 ## Differences from v3
@@ -96,6 +121,9 @@ With the C3 connected the Monitor Board's jack stays **empty**: the C3 powers it
 8. Trip each protection on purpose once: a phase missing, dry run, blocked supply.
 9. Only then a larger motor. Above about 14 A RMS the 20 A sensors saturate; for
    motors near 5 A fit the 30 A version and set `current_sensor`.
+10. On a C1, all of the above with one lamp, then a small motor. Check the current against
+   a clamp meter, measure the triac and the heatsink at 16 A, and correct `triac_c1` in
+   `soft_starter.c`. The heatsink is live.
 
 ## Releases
 

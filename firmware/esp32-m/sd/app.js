@@ -237,7 +237,7 @@ function render() {
   renderFlow();
 }
 
-// Header shows which unit this is: "AquaSensys C3" / "AquaSensys M", or the
+// Header shows which unit this is: "AquaSensys C1", "C3" or "M", or the
 // name the user gave it. Monitor units hide every motor control.
 function renderIdentity() {
   const controller = isController();

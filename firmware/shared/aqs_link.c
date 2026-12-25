@@ -84,8 +84,26 @@ bool aqs_parser_feed(aqs_parser_t *p, uint8_t byte, aqs_frame_t *out)
     return false;
 }
 
-void aqs_params_default(aqs_params_t *p)
+/* C3: ACS725 20AB or 30AB at 3.3 V, straight to the ADC.
+ * C1: ACS724 65AB at 5 V (30.77 mV/A) through 4.7 k and 10 k. */
+static const aqs_board_t boards[] = {
+    { .id = AQS_BOARD_C1, .phases = 1, .motor_min_cA = 100, .motor_max_cA = 1600, .min_current_cA = 40,
+      .sensor = { { 2093, 6500 }, { 2093, 6500 } } },
+    { .id = AQS_BOARD_C3, .phases = 3, .motor_min_cA = 30, .motor_max_cA = 500, .min_current_cA = 10,
+      .sensor = { { 6600, 2000 }, { 4400, 3000 } } },
+};
+
+const aqs_board_t *aqs_board(uint8_t id)
 {
+    for (size_t i = 0; i < sizeof boards / sizeof boards[0]; i++)
+        if (boards[i].id == id) return &boards[i];
+    return NULL;
+}
+
+void aqs_params_default(aqs_params_t *p, uint8_t board)
+{
+    const aqs_board_t *b = aqs_board(board);
+    if (!b) b = aqs_board(AQS_BOARD_C3);
     p->ramp_time_ms = 1500;
     p->ramp_max_ms = 5000;
     p->start_angle_deg = 120;
@@ -94,30 +112,39 @@ void aqs_params_default(aqs_params_t *p)
     p->ramp_limit_cA = 375;
     p->overload_class_s = 5;
     p->imbalance_pct = 30;
-    p->min_current_cA = 20;
+    p->min_current_cA = b->min_current_cA > 20 ? b->min_current_cA : 20;
     p->voltage_min_V = 195;
     p->voltage_max_V = 260;
-    p->sensor_mV_per_A_x100 = 6600;
-    p->sensor_range_cA = 2000;
+    p->sensor_mV_per_A_x100 = b->sensor[0].mV_per_A_x100;
+    p->sensor_range_cA = b->sensor[0].range_cA;
     p->voltage_gain_permille = 1000;
     p->phase_shift_cdeg = 0;
 }
 
-bool aqs_params_valid(const aqs_params_t *p)
+/* The sensor must be one of the board's own: read with the other board's scale,
+ * a current would look three times smaller or larger than it is. */
+static bool sensor_fits(const aqs_params_t *p, const aqs_board_t *b)
 {
-    return p->ramp_time_ms >= 200 && p->ramp_time_ms <= 10000 &&
+    for (int i = 0; i < 2; i++)
+        if (p->sensor_mV_per_A_x100 == b->sensor[i].mV_per_A_x100 && p->sensor_range_cA == b->sensor[i].range_cA)
+            return true;
+    return false;
+}
+
+bool aqs_params_valid(const aqs_params_t *p, uint8_t board)
+{
+    const aqs_board_t *b = aqs_board(board);
+    return b && sensor_fits(p, b) &&
+           p->ramp_time_ms >= 200 && p->ramp_time_ms <= 10000 &&
            p->ramp_max_ms >= p->ramp_time_ms + 500u && p->ramp_max_ms <= 15000 &&
            p->start_angle_deg >= 60 && p->start_angle_deg <= 140 &&
            p->phase_order <= 2 &&
-           /* 5 A is what the C3 v4.8.4 is meant for */
-           p->motor_current_cA >= 30 && p->motor_current_cA <= 500 &&
+           p->motor_current_cA >= b->motor_min_cA && p->motor_current_cA <= b->motor_max_cA &&
            (p->ramp_limit_cA == 0 || p->ramp_limit_cA > p->motor_current_cA) &&
            p->overload_class_s >= 1 && p->overload_class_s <= 20 &&
            p->imbalance_pct <= 100 &&
-           p->min_current_cA >= 10 && p->min_current_cA < p->motor_current_cA &&
+           p->min_current_cA >= b->min_current_cA && p->min_current_cA < p->motor_current_cA &&
            p->voltage_min_V >= 90 && p->voltage_max_V <= 280 && p->voltage_min_V < p->voltage_max_V &&
-           p->sensor_mV_per_A_x100 >= 1000 && p->sensor_mV_per_A_x100 <= 20000 &&
-           p->sensor_range_cA >= 500 && p->sensor_range_cA <= 5000 &&
            p->voltage_gain_permille >= 700 && p->voltage_gain_permille <= 1300 &&
            p->phase_shift_cdeg >= -3000 && p->phase_shift_cdeg <= 3000;
 }

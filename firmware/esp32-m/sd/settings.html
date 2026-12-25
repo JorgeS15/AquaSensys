@@ -92,7 +92,7 @@
           <div class="form-row">
             <div class="form-group">
               <label for="device_name" data-i18n="deviceNameLabel">Device Name:</label>
-              <input type="text" id="device_name" name="device_name" maxlength="48" placeholder="AquaSensys C3">
+              <input type="text" id="device_name" name="device_name" maxlength="48" placeholder="AquaSensys C">
             </div>
             <div class="form-group">
               <label for="device_id" data-i18n="deviceIdLabel">Device ID:</label>
@@ -213,12 +213,12 @@
 
       <div class="settings-card hidden" id="motorCard">
         <h2><i class="fas fa-bolt" aria-hidden="true"></i> <span data-i18n="motorSettings">Motor</span></h2>
-        <p class="card-desc" data-i18n="motorDesc">Start and protection of the pump motor, done by the Control Board C3.</p>
+        <p class="card-desc" data-i18n="motorDesc">Start and protection of the pump motor, done by the Control Board.</p>
         <form id="motorForm">
           <div class="form-group">
             <label for="motor_rated_current" data-i18n="motor_rated_current_l">Motor rated current (A)</label>
-            <input type="number" id="motor_rated_current" name="motor_rated_current" step="0.1" min="0.3" max="5" required>
-            <small data-i18n="ratedHelp">The value on the motor's plate for the connection used (star or delta). The overload protection depends on it.</small>
+            <input type="number" id="motor_rated_current" name="motor_rated_current" step="0.1" min="0.3" max="16" required>
+            <small data-i18n="ratedHelp">The value on the motor's plate for the connection used (star or delta). The overload protection depends on it. A C3 takes 0.3 to 5 A, a C1 takes 1 to 16 A.</small>
           </div>
           <div class="form-row">
               <div class="form-group">
@@ -257,7 +257,7 @@
                 <input type="number" id="overload_class_s" name="overload_class_s" step="1" min="1" max="20" required>
                 <small data-i18n="classHelp">Lower trips sooner.</small>
               </div>
-              <div class="form-group">
+              <div class="form-group c3-only">
                 <label for="max_phase_imbalance_pct" data-i18n="max_phase_imbalance_pct_l">Largest phase imbalance (%, 0 = off)</label>
                 <input type="number" id="max_phase_imbalance_pct" name="max_phase_imbalance_pct" step="1" min="0" max="100" required>
               </div>
@@ -272,7 +272,7 @@
                 <input type="number" id="voltage_max" name="voltage_max" step="1" min="150" max="280" required>
               </div>
             </div>
-            <div class="form-row">
+            <div class="form-row c3-only">
               <div class="form-group">
                 <label for="phase_order" data-i18n="phaseOrderLabel">Phase order</label>
                 <select id="phase_order" name="phase_order">

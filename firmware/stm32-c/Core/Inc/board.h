@@ -11,7 +11,7 @@
  *  PA9  USART1 TX          PB8  STM_ALIVE
  *  PA2  ADC2  TEMP_BOARD (NTC by the relays)
  *  PA10 USART1 RX          PA13/PA14 SWD, PA14 is also BOOT0
- *  PB3  jumper JP1, to ground = C1     PB4  jumper JP1, to ground = C3
+ *  PC14 jumper JP1, to ground = C1     PC15 jumper JP1, to ground = C3
  *
  * The return of the triac opto-couplers and of the relay coils goes through a
  * transistor driven by ENABLE itself: with ENABLE low nothing can switch on,

@@ -120,7 +120,7 @@ static void wait_us(uint32_t us)
 }
 
 /* ---- Which board ---------------------------------------------------------- */
-static bool strapped(uint32_t pin) { return !LL_GPIO_IsInputPinSet(GPIOB, pin); }
+static bool strapped(uint32_t pin) { return !LL_GPIO_IsInputPinSet(GPIOC, pin); }
 
 /* Whether nothing drives a pin: then it follows the weak pull. The current
  * sensors of phases 2 and 3 hold theirs at half the supply through 1 k. */
@@ -141,13 +141,14 @@ static bool floats(GPIO_TypeDef *port, uint32_t pin)
 /* Before the ADC and the watchdog start */
 static void identify(void)
 {
-    LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_3, LL_GPIO_PULL_UP);
-    LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_4, LL_GPIO_PULL_UP);
-    LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_3, LL_GPIO_MODE_INPUT);
-    LL_GPIO_SetPinMode(GPIOB, LL_GPIO_PIN_4, LL_GPIO_MODE_INPUT);
+    LL_IOP_GRP1_EnableClock(LL_IOP_GRP1_PERIPH_GPIOC);
+    LL_GPIO_SetPinPull(GPIOC, LL_GPIO_PIN_14, LL_GPIO_PULL_UP);
+    LL_GPIO_SetPinPull(GPIOC, LL_GPIO_PIN_15, LL_GPIO_PULL_UP);
+    LL_GPIO_SetPinMode(GPIOC, LL_GPIO_PIN_14, LL_GPIO_MODE_INPUT);
+    LL_GPIO_SetPinMode(GPIOC, LL_GPIO_PIN_15, LL_GPIO_MODE_INPUT);
     unsigned floating = floats(GPIOA, LL_GPIO_PIN_7);
     floating += floats(GPIOB, LL_GPIO_PIN_2);
-    id = board_judge(strapped(LL_GPIO_PIN_3), strapped(LL_GPIO_PIN_4), floating);
+    id = board_judge(strapped(LL_GPIO_PIN_14), strapped(LL_GPIO_PIN_15), floating);
 }
 
 /* ---- Serial -------------------------------------------------------------- */

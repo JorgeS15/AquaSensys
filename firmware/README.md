@@ -40,7 +40,7 @@ the code and in the rest of this file means the Control Board, whichever it is.
 
 | | C1 | C3 |
 |---|---|---|
-| Jumper JP1 | grounds PB3 | grounds PB4 |
+| Jumper JP1 | grounds PC14 | grounds PC15 |
 | Phases | 1, motor to neutral | 3, no neutral |
 | Motor | 1 to 16 A | 0.3 to 5 A |
 | Current sensor | ACS724 65 A, fixed | ACS725 20 A or 30 A (`current_sensor`) |

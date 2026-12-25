@@ -1,6 +1,7 @@
 /*
- * Mains and motor measurement: three phase voltages, three currents, a
- * three-phase PLL for the firing angle, and RMS over whole mains cycles.
+ * Mains and motor measurement: the phase voltages and currents, a PLL for the
+ * firing angle, and RMS over whole mains cycles. Three phases on the C3, one on
+ * the C1, whose unused inputs are left out and read as zero.
  *
  * pm_sample() runs in the ADC interrupt (20 kHz) and only adds and multiplies.
  * pm_process() runs in the main loop and does the divisions and square roots.
@@ -44,12 +45,14 @@ typedef struct {
 } pm_result_t;
 
 typedef struct {
+    uint8_t  phases;                /* 1 or 3 */
     /* interrupt side */
     uint32_t theta;                 /* L1 phase-neutral voltage, 2^32 = one turn */
     int64_t  integ;                 /* frequency, increment per sample in Q16 */
     int16_t  v_lp[3];
     int16_t  seq_a, seq_b;
     uint8_t  seq_div;
+    int32_t  sogi_a, sogi_b;        /* single phase: the voltage and its quadrature, Q8 */
     pm_window_t acc;
     /* interrupt -> main loop */
     pm_window_t done;
@@ -66,7 +69,7 @@ typedef struct {
     pm_result_t result;
 } power_meas_t;
 
-void pm_init(power_meas_t *pm, uint16_t vrefint_cal);
+void pm_init(power_meas_t *pm, uint8_t phases, uint16_t vrefint_cal);
 void pm_sample(power_meas_t *pm, const uint16_t raw[PM_CHANNELS]);
 /* Returns true when a new mains cycle was worked out into pm->result */
 bool pm_process(power_meas_t *pm, const aqs_params_t *params);

@@ -42,22 +42,22 @@
         <div class="diagnostic-grid">
             <!-- Motor Current Monitoring -->
             <section class="diagnostic-card span-all hidden" id="motorSection">
-                <h3><span class="icon-tile amber" aria-hidden="true"><i class="fas fa-bolt"></i></span> <span data-i18n="motorCurrent3Phase">Motor Current (3-Phase)</span></h3>
+                <h3><span class="icon-tile amber" aria-hidden="true"><i class="fas fa-bolt"></i></span> <span data-i18n="motorCurrent">Motor Current</span></h3>
 
                 <div class="reading-tiles">
                     <div class="reading-tile">
                         <span class="reading-label"><span class="phase-indicator phase-l1"></span> <span data-i18n="phaseL1">Phase L1</span></span>
                         <span class="reading-value"><span id="current_l1">0.00</span> <span class="reading-unit">A</span></span>
                     </div>
-                    <div class="reading-tile">
+                    <div class="reading-tile c3-only">
                         <span class="reading-label"><span class="phase-indicator phase-l2"></span> <span data-i18n="phaseL2">Phase L2</span></span>
                         <span class="reading-value"><span id="current_l2">0.00</span> <span class="reading-unit">A</span></span>
                     </div>
-                    <div class="reading-tile">
+                    <div class="reading-tile c3-only">
                         <span class="reading-label"><span class="phase-indicator phase-l3"></span> <span data-i18n="phaseL3">Phase L3</span></span>
                         <span class="reading-value"><span id="current_l3">0.00</span> <span class="reading-unit">A</span></span>
                     </div>
-                    <div class="reading-tile dark">
+                    <div class="reading-tile dark c3-only">
                         <span class="reading-label"><span data-i18n="totalCurrent">Total Current</span></span>
                         <span class="reading-value"><span id="current_total">0.00</span> <span class="reading-unit">A</span></span>
                     </div>
@@ -68,11 +68,11 @@
                         <span class="reading-label" data-i18n="voltageL1">Voltage L1</span>
                         <span class="reading-value"><span id="voltage_l1">--</span> <span class="reading-unit">V</span></span>
                     </div>
-                    <div class="reading-tile">
+                    <div class="reading-tile c3-only">
                         <span class="reading-label" data-i18n="voltageL2">Voltage L2</span>
                         <span class="reading-value"><span id="voltage_l2">--</span> <span class="reading-unit">V</span></span>
                     </div>
-                    <div class="reading-tile">
+                    <div class="reading-tile c3-only">
                         <span class="reading-label" data-i18n="voltageL3">Voltage L3</span>
                         <span class="reading-value"><span id="voltage_l3">--</span> <span class="reading-unit">V</span></span>
                     </div>
@@ -84,9 +84,9 @@
 
                 <div class="info-strip" style="margin-top: 14px">
                     <div><div class="label" data-i18n="c3Link">Control Board</div><div class="val" id="c3_online">--</div></div>
-                    <div><div class="label" data-i18n="c3Firmware">C3 firmware</div><div class="val" id="c3_version">--</div></div>
+                    <div><div class="label" data-i18n="c3Firmware">Control Board firmware</div><div class="val" id="c3_version">--</div></div>
                     <div><div class="label" data-i18n="motorStateLabel">Motor state</div><div class="val" id="motor_state">--</div></div>
-                    <div><div class="label" data-i18n="phaseOrderLabel">Phase order</div><div class="val" id="phase_order">--</div></div>
+                    <div class="c3-only"><div class="label" data-i18n="phaseOrderLabel">Phase order</div><div class="val" id="phase_order">--</div></div>
                     <div><div class="label" data-i18n="thermalLoad">Overload</div><div class="val"><span id="overload_pct">--</span> %</div></div>
                 </div>
                 <div id="motorFaultBox" class="cal-status" role="status"></div>
@@ -215,10 +215,11 @@
             document.getElementById('motorSection').classList.toggle('hidden', !controller);
             document.getElementById('tempC3Tile').classList.toggle('hidden', !controller);
             if (controller) {
+                document.querySelectorAll('.c3-only').forEach(el => el.classList.toggle('hidden', data.phases === 1));
                 setText('temp_c3', fmt(data.temp_c3, 1));
                 ['l1', 'l2', 'l3'].forEach(p => setText('voltage_' + p, fmt(data['voltage_' + p], 0)));
                 setText('frequency', fmt(data.frequency, 1));
-                setText('c3_online', i18n(data.c3_online ? 'c3Online' : 'c3Offline'));
+                setText('c3_online', i18n(data.c3_online ? 'c3Online' : 'c3Offline') + (data.c3_board ? ' (' + data.c3_board + ')' : ''));
                 setText('c3_version', data.c3_update === 'running' ? i18n('c3Updating') : data.c3_version || '--');
                 setText('motor_state', data.c3_online ? i18n('state_' + data.motor_state) : '--');
                 setText('phase_order', data.phase_order || '--');
@@ -330,7 +331,7 @@
             applySensorLayout();
             document.addEventListener('languagechanged', applySensorLayout);
 
-            // Header shows which unit this is ("AquaSensys C3" / "AquaSensys M")
+            // Header shows which unit this is ("AquaSensys C1", "C3" or "M")
             fetch('/api/device')
                 .then(r => r.ok ? r.json() : null)
                 .then(d => {

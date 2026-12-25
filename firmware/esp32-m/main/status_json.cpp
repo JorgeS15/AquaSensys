@@ -30,6 +30,13 @@ static void add_faults(JsonDocument &d, const char *key, const ControlState &s)
     if (s.link_fault != C3Link::Fault::None) a.add(control_link_fault_name(s.link_fault));
 }
 
+// 1 on a C1, 3 on a C3 and while the board is unknown
+static int phases(const ControlState &s)
+{
+    const aqs_board_t *b = aqs_board(s.info.board);
+    return b ? b->phases : 3;
+}
+
 static float amps(const ControlState &s, int i) { return s.telemetry_ok ? s.telemetry.current_cA[i] / 100.0f : NAN; }
 static float volts(const ControlState &s, int i) { return s.telemetry_ok ? s.telemetry.voltage_dV[i] / 10.0f : NAN; }
 
@@ -77,9 +84,10 @@ void json_diagnostics(JsonDocument &d)
     static const char *const cur[] = { "current_l1", "current_l2", "current_l3" };
     static const char *const vol[] = { "voltage_l1", "voltage_l2", "voltage_l3" };
     for (int i = 0; i < 3; i++) {
-        d[cur[i]] = amps(s, i);
-        d[vol[i]] = volts(s, i);
-        total += amps(s, i);
+        const bool there = i < phases(s);
+        d[cur[i]] = there ? amps(s, i) : NAN;
+        d[vol[i]] = there ? volts(s, i) : NAN;
+        if (there) total += amps(s, i);
     }
     d["current_total"] = total;
     d["frequency"] = s.telemetry_ok ? s.telemetry.frequency_cHz / 100.0f : NAN;
@@ -100,6 +108,8 @@ void json_diagnostics(JsonDocument &d)
         d["motor_runtime_s"] = app_motor_seconds();
         d["motor_state"] = control_phase_name(s);
         d["c3_online"] = s.c3_online;
+        d["phases"] = phases(s);
+        if (aqs_board(s.info.board)) d["c3_board"] = config_board_name(s.info.board);
         d["temp_c3"] = round_to(board_temp(s), 0.1f);
         if (s.c3_responding) {
             char v[16];
@@ -108,7 +118,7 @@ void json_diagnostics(JsonDocument &d)
         }
         d["c3_update"] = control_update_name(s.update);
         if (*s.update_error) d["c3_update_error"] = s.update_error;
-        d["phase_order"] = s.telemetry_ok ? ((s.status.flags & AQS_FLAG_REVERSED) ? "L1L3L2" : "L1L2L3") : nullptr;
+        d["phase_order"] = s.telemetry_ok && phases(s) == 3 ? ((s.status.flags & AQS_FLAG_REVERSED) ? "L1L3L2" : "L1L2L3") : nullptr;
         d["mains_ok"] = (s.status.flags & AQS_FLAG_MAINS_OK) != 0;
         d["bad_frames"] = s.bad_frames;
         d["links_lost"] = s.links_lost;
@@ -162,8 +172,9 @@ void json_device(JsonDocument &d)
 {
     const Config c = config_get();
     const bool ctl = config_is_controller(c);
-    d["display_name"] = d["name"] = config_device_name(c);
-    d["model"] = ctl ? "AquaSensys C3" : "AquaSensys Monitor";
+    const uint8_t board = control_state().info.board;
+    d["display_name"] = d["name"] = config_device_name(c, board);
+    d["model"] = ctl ? std::string("AquaSensys ") + config_board_name(board) : "AquaSensys Monitor";
     d["id"] = config_device_id(c);
     d["version"] = app_version();
     d["reset_reason"] = app_reset_reason();
@@ -177,6 +188,8 @@ void json_config(JsonDocument &d)
     config_to_json(c, d, false);
     d["flow_k_factor_effective"] = config_flow_k(c);
     d["flow_k_offset_effective"] = config_flow_offset(c);
+    const aqs_board_t *b = aqs_board(control_state().info.board);
+    if (b) d["board"] = config_board_name(b->id);
     d["usable"] = config_usable();
     d["problem"] = config_problem();
 }
@@ -191,7 +204,8 @@ void json_selftest(JsonDocument &d)
     JsonObject fw = d["firmware"].to<JsonObject>();
     fw["version"] = app_version();
     fw["build"] = app_build();
-    fw["model"] = config_is_controller(c) ? "AquaSensys C3" : "AquaSensys Monitor";
+    fw["model"] = config_is_controller(c) ? std::string("AquaSensys ") + config_board_name(control_state().info.board)
+                                          : "AquaSensys Monitor";
     fw["id"] = config_device_id(c);
     fw["device_type"] = c.device_type;
     fw["partition"] = esp_ota_get_running_partition()->label;
@@ -265,7 +279,7 @@ void json_selftest(JsonDocument &d)
     JsonDocument diag;
     json_diagnostics(diag);
     JsonObject c3 = d["c3"].to<JsonObject>();
-    for (const char *k : { "motor_state", "c3_online", "c3_version", "c3_update", "c3_update_error", "mains_ok",
+    for (const char *k : { "motor_state", "c3_online", "c3_board", "c3_version", "c3_update", "c3_update_error", "mains_ok",
                            "phase_order", "temp_c3", "frequency", "voltage_l1", "voltage_l2", "voltage_l3",
                            "current_l1", "current_l2", "current_l3", "motor_faults", "bad_frames", "links_lost" })
         if (!diag[k].isUnbound()) c3[k] = diag[k];
@@ -289,8 +303,13 @@ void json_mqtt(JsonDocument &d)
         d["override"] = s.manual ? "ON" : "OFF";
         d["main"] = s.main ? "ON" : "OFF";
         d["c3_temperature"] = round_to(board_temp(s), 0.1f);
-        d["current"] = round_to((amps(s, 0) + amps(s, 1) + amps(s, 2)) / 3, 0.01f);
-        d["voltage"] = round_to((volts(s, 0) + volts(s, 1) + volts(s, 2)) / 3, 0.1f);
+        float current = 0, voltage = 0;
+        for (int i = 0; i < phases(s); i++) {
+            current += amps(s, i) / phases(s);
+            voltage += volts(s, i) / phases(s);
+        }
+        d["current"] = round_to(current, 0.01f);
+        d["voltage"] = round_to(voltage, 0.1f);
     }
     d["error"] = s.error || !config_usable() ? "ON" : "OFF";
     d["fault"] = config_usable() ? pump_fault_name(s.fault) : "config";

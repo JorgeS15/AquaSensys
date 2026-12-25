@@ -1,5 +1,6 @@
 /*
- * Monitor Board end of the link to the Control Board C3.
+ * Monitor Board end of the link to the Control Board, C1 or C3 ("the C3" in the
+ * names here). Which one it is comes from the board itself, with INFO.
  *
  * Owns the ENABLE line: nothing else in the firmware may drive it. No ESP-IDF
  * in here, so the host tests run this same code against the C3's own.
@@ -30,9 +31,12 @@ public:
         std::function<uint32_t()> random;
     };
 
+    // The motor parameters for the board found (AQS_BOARD_C1 or AQS_BOARD_C3)
+    using ParamsFor = std::function<aqs_params_t(uint8_t board)>;
+
     explicit C3Link(Hooks hooks);
 
-    void set_params(const aqs_params_t &p);         // sent when the motor is off
+    void set_params(ParamsFor f);                   // sent when the motor is off
     void receive(uint8_t byte, uint32_t now_ms);
     void alive_edge(uint32_t now_ms) { last_alive_ = now_ms; }
     void tick(uint32_t now_ms);                     // every few ms
@@ -54,6 +58,7 @@ public:
     const aqs_status_t &status() const { return status_; }
     const aqs_telemetry_t &telemetry() const { return telemetry_; }
     bool telemetry_fresh(uint32_t now_ms) const { return have_telemetry_ && now_ms - last_telemetry_ < 2000; }
+    uint8_t board() const { return have_info_ ? info_.board : AQS_BOARD_UNKNOWN; }
     const aqs_info_t &info() const { return info_; }
     uint32_t bad_frames() const { return parser_.bad_frames; }
     uint32_t links_lost() const { return links_lost_; }
@@ -69,7 +74,7 @@ private:
 
     Hooks hooks_;
     aqs_parser_t parser_{};
-    aqs_params_t params_{};
+    ParamsFor params_for_;
     aqs_info_t info_{};
     aqs_status_t status_{};
     aqs_telemetry_t telemetry_{};

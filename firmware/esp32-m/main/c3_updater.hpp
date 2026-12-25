@@ -1,4 +1,4 @@
-/* Writes the C3 firmware embedded in this one, through the STM32's ROM
+/* Writes the Control Board firmware embedded in this one, the same for C1 and C3, through the STM32's ROM
  * bootloader (ST AN3155) on the same serial line. */
 #pragma once
 #include <atomic>

@@ -80,15 +80,30 @@ static void window_reset(pm_window_t *w)
     w->n = 0;
 }
 
-void pm_init(power_meas_t *pm, uint16_t vrefint_cal)
+void pm_init(power_meas_t *pm, uint8_t phases, uint16_t vrefint_cal)
 {
     *pm = (power_meas_t){0};
+    pm->phases = phases;
     pm->integ = (int64_t)(INC_PER_HZ * 50) << 16;
     pm->inv_amp_q8 = (32768u << 8) / 1352u;     /* 230 V */
     pm->vrefint_cal = vrefint_cal;
     pm->result.board_temp_dC = AQS_TEMP_NONE;
     pm->settle = 10;                            /* VBIAS needs ~25 ms, the offsets a few windows */
     window_reset(&pm->acc);
+}
+
+/* One phase has no second axis to turn against. A second-order generalised
+ * integrator, tuned to the PLL's own frequency, makes it: alpha follows the
+ * voltage, beta is a quarter turn behind it, and what is not mains is damped.
+ * w is the angle per sample in Q20 radians: 2^32 increments are 2 pi. */
+static void quadrature(power_meas_t *pm, int32_t v, int32_t *alpha, int32_t *beta)
+{
+    int32_t w = (int32_t)(((pm->integ >> 16) * 1608) >> 20);
+    int32_t err = (((v * 256 - pm->sogi_a) * 181) >> 7) - pm->sogi_b;      /* gain sqrt(2) */
+    pm->sogi_a += (int32_t)(((int64_t)err * w) >> 20);
+    pm->sogi_b += (int32_t)(((int64_t)pm->sogi_a * w) >> 20);
+    *alpha = pm->sogi_a >> 8;
+    *beta = pm->sogi_b >> 8;
 }
 
 void pm_sample(power_meas_t *pm, const uint16_t raw[PM_CHANNELS])
@@ -104,21 +119,26 @@ void pm_sample(power_meas_t *pm, const uint16_t raw[PM_CHANNELS])
     w->n++;
 
     int32_t va = (int32_t)raw[PM_V1] - 2048 - pm->v_offset[0];
-    int32_t vb = (int32_t)raw[PM_V2] - 2048 - pm->v_offset[1];
-    int32_t vc = (int32_t)raw[PM_V3] - 2048 - pm->v_offset[2];
+    int32_t alpha, beta;
+    if (pm->phases == 1) {
+        quadrature(pm, va, &alpha, &beta);
+    } else {
+        int32_t vb = (int32_t)raw[PM_V2] - 2048 - pm->v_offset[1];
+        int32_t vc = (int32_t)raw[PM_V3] - 2048 - pm->v_offset[2];
 
-    /* Clarke, Q15 constants: alpha = (2a - b - c) / 3, beta = (b - c) / sqrt(3) */
-    int32_t alpha = ((2 * va - vb - vc) * 10923) >> 15;
-    int32_t beta  = ((vb - vc) * 18919) >> 15;
+        /* Clarke, Q15 constants: alpha = (2a - b - c) / 3, beta = (b - c) / sqrt(3) */
+        alpha = ((2 * va - vb - vc) * 10923) >> 15;
+        beta  = ((vb - vc) * 18919) >> 15;
 
-    /* Which way the vector turns, compared 1 ms apart */
-    if (++pm->seq_div >= PM_SAMPLE_HZ / 1000u) {
-        pm->seq_div = 0;
-        w->sequence += (pm->seq_a * beta - pm->seq_b * alpha) >> 8;
-        pm->seq_a = (int16_t)alpha;
-        pm->seq_b = (int16_t)beta;
+        /* Which way the vector turns, compared 1 ms apart */
+        if (++pm->seq_div >= PM_SAMPLE_HZ / 1000u) {
+            pm->seq_div = 0;
+            w->sequence += (pm->seq_a * beta - pm->seq_b * alpha) >> 8;
+            pm->seq_a = (int16_t)alpha;
+            pm->seq_b = (int16_t)beta;
+        }
+        if (pm->beta_negate) beta = -beta;
     }
-    if (pm->beta_negate) beta = -beta;
 
     /* With va = V sin(theta), beta = -V cos(theta), so the phase error is
      * alpha cos + beta sin */
@@ -179,7 +199,7 @@ bool pm_process(power_meas_t *pm, const aqs_params_t *params)
     bool clipped = false;
     uint32_t range_counts = (uint32_t)params->sensor_range_cA * params->sensor_mV_per_A_x100 / 10000u
                             * 4096u / 3300u;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < pm->phases; i++) {
         int32_t mean = w->sum[vch[i]] / (int32_t)w->n;
         pm->v_offset[i] = (int16_t)mean;
         uint32_t rms = window_rms_q4(w, vch[i], mean);
@@ -188,7 +208,8 @@ bool pm_process(power_meas_t *pm, const aqs_params_t *params)
         r->voltage_dV[i] = sat16(mv_q4 * DV_PER_MV_X1000 / 1000u * params->voltage_gain_permille / 16000u);
 
         /* The ACS725 output follows its supply, as the ADC reference does, so
-         * its sensitivity is taken at the nominal 3.3 V */
+         * its sensitivity is taken at the nominal 3.3 V. The ACS724 of the C1
+         * follows the 5 V instead: a few per cent of error between the two. */
         mean = w->sum[ich[i]] / (int32_t)w->n;
         rms = window_rms_q4(w, ich[i], mean);
         uint32_t uv = ((rms * 3300u) >> 3) * 125u >> 10;
@@ -201,8 +222,8 @@ bool pm_process(power_meas_t *pm, const aqs_params_t *params)
     }
     r->clipped = clipped;
 
-    /* amp is the sum of three RMS in Q4: peak = amp / 48 * sqrt(2) */
-    amp = amp * 1448u / (48u * 1024u);
+    /* amp is the sum of the RMS of each phase in Q4: peak = amp / 16 / phases * sqrt(2) */
+    amp = amp * 1448u / (16u * 1024u * pm->phases);
     pm->inv_amp_q8 = (32768u << 8) / (amp < 200 ? 200 : amp);
 
     uint32_t inc = (uint32_t)(pm->integ >> 16);

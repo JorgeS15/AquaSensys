@@ -218,7 +218,7 @@ void config_load()
 std::string config_apply(JsonVariantConst doc)
 {
     Config c = config_get();
-    const std::string wrong = config_merge(c, doc, true);
+    const std::string wrong = config_merge(c, doc, true, control_state().info.board);
     if (!wrong.empty()) return wrong;
     c.config_version = CONFIG_SCHEMA_VERSION;
     return config_store(c) ? "" : "the settings could not be written to the microSD card";

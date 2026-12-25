@@ -12,7 +12,11 @@ bool c3_motor_on(uint8_t s) { return s >= AQS_STATE_PRECHECK && s <= AQS_STATE_B
 
 C3Link::C3Link(Hooks hooks) : hooks_(std::move(hooks))
 {
-    aqs_params_default(&params_);
+    params_for_ = [](uint8_t board) {
+        aqs_params_t p;
+        aqs_params_default(&p, board);
+        return p;
+    };
 }
 
 void C3Link::set_enable(bool on)
@@ -30,15 +34,16 @@ void C3Link::send(uint8_t type, const uint8_t *payload, uint8_t len)
 
 void C3Link::send_params()
 {
+    const aqs_params_t params = params_for_(info_.board);
     uint8_t p[AQS_PARAMS_SIZE];
-    send(AQS_MSG_PARAMS, p, aqs_params_pack(&params_, p));
+    send(AQS_MSG_PARAMS, p, aqs_params_pack(&params, p));
     last_params_ = now_;
     params_tries_++;
 }
 
-void C3Link::set_params(const aqs_params_t &p)
+void C3Link::set_params(ParamsFor f)
 {
-    params_ = p;
+    params_for_ = std::move(f);
     params_dirty_ = true;
 }
 
@@ -135,7 +140,7 @@ void C3Link::handle(const aqs_frame_t &f, uint32_t now)
     case AQS_MSG_INFO:
         if (session_open_ || !aqs_info_unpack(&info_, f.payload, f.length)) return;
         have_info_ = true;
-        if (info_.board != AQS_BOARD_C3) {
+        if (!aqs_board(info_.board)) {      // the jumper is missing or does not fit the board
             block(Fault::WrongBoard);
             return;
         }

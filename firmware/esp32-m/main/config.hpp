@@ -39,7 +39,7 @@ struct Config {
     float flow_k_factor = 0, flow_k_offset = 0;         // 0 = from the sensor and the size
     float max_flow_lpm = 150;
 
-    // Motor, new in v4. Sent to the C3, which stores nothing.
+    // Motor, new in v4. Sent to the Control Board, which stores nothing.
     float motor_rated_current = 1.5f;                   // A per phase, from the motor's plate
     float ramp_time_s = 1.5f;
     float ramp_max_s = 5.0f;
@@ -48,8 +48,8 @@ struct Config {
     int   overload_class_s = 5;
     int   max_phase_imbalance_pct = 30;
     int   voltage_min = 195, voltage_max = 260;         // V, phase to neutral
-    std::string phase_order = "any";                    // "any", "L1L2L3" or "L1L3L2"
-    std::string current_sensor = "acs725_20a";          // or "acs725_30a"
+    std::string phase_order = "any";                    // "any", "L1L2L3" or "L1L3L2"; C3 only
+    std::string current_sensor = "acs725_20a";          // or "acs725_30a"; C3 only, the C1 has one kind
     float voltage_gain = 1.0f;                          // calibration against a multimeter
     float phase_shift_deg = 0;                          // calibration of the firing angle
     bool  auto_resume = true;                           // back on by itself after a power cut
@@ -61,7 +61,8 @@ struct Config {
 // Merges a document into c; keys that are missing keep their value. from_web
 // ignores empty passwords, which the settings page sends when unchanged.
 // Returns an empty string, or what is wrong; c is then left as it was.
-std::string config_merge(Config &c, JsonVariantConst doc, bool from_web);
+// The motor must suit the board; with an unknown one, either of them.
+std::string config_merge(Config &c, JsonVariantConst doc, bool from_web, uint8_t board = AQS_BOARD_UNKNOWN);
 // Brings a config.json of an older firmware up to date. True if it changed.
 bool config_migrate(Config &c, JsonVariantConst doc);
 void config_to_json(const Config &c, JsonDocument &doc, bool with_passwords);
@@ -73,8 +74,9 @@ float config_flow_offset(const Config &c);
 float config_pressure_range(const Config &c);
 float config_pressure_fault_high(const Config &c);
 std::string config_device_id(const Config &c);
-std::string config_device_name(const Config &c);
-aqs_params_t config_motor_params(const Config &c);
+std::string config_device_name(const Config &c, uint8_t board = AQS_BOARD_UNKNOWN);
+const char *config_board_name(uint8_t board);           // "C1", "C3", or "C" while unknown
+aqs_params_t config_motor_params(const Config &c, uint8_t board);
 
 // Fraction of the sensor supply at its output -> bar; NAN if it can't be a
 // working sensor (unplugged, shorted)

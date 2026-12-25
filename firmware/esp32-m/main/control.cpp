@@ -80,7 +80,7 @@ static void apply_config(PumpSystem &sys, bool &auto_resume)
     s.high_fault = config_pressure_fault_high(c);
     s.check_sensor_supply = c.check_sensor_supply;
     sys.pump.configure(s);
-    sys.link.set_params(config_motor_params(c));
+    sys.link.set_params([c](uint8_t board) { return config_motor_params(c, board); });
     auto_resume = c.auto_resume;
 }
 

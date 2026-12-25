@@ -32,6 +32,7 @@ typedef struct {
 } ss_output_t;
 
 typedef struct {
+    const aqs_board_t *board;       /* NULL: unknown, and then nothing ever starts */
     aqs_params_t params;
     aqs_state_t  state;
     uint16_t     faults;
@@ -47,7 +48,7 @@ typedef struct {
     uint16_t     mains_fault;       /* why it is not */
 } soft_starter_t;
 
-void ss_init(soft_starter_t *ss, bool after_watchdog);
+void ss_init(soft_starter_t *ss, uint8_t board, bool after_watchdog);
 void ss_tick(soft_starter_t *ss, const ss_input_t *in);
 bool ss_motor_on(const soft_starter_t *ss);
 

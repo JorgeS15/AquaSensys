@@ -1,6 +1,6 @@
 /*
- * The world around the C3 firmware: mains, triacs, relays, a star-connected
- * motor without neutral, the current and voltage sensing, and the serial line
+ * The world around the Control Board firmware: mains, triacs, relays, a motor
+ * (star-connected without neutral on a C3, from phase to neutral on a C1), the current and voltage sensing, and the serial line
  * to the Monitor Board. Also stands in for board.c.
  *
  * The motor is a resistance, an inductance and a back-EMF that grows as it
@@ -12,6 +12,10 @@
 #include <deque>
 
 struct Plant {
+    // The board
+    uint8_t board = 3;                  // what it is: 1 = C1, 3 = C3
+    bool strap_c1 = false, strap_c3 = true;     // where its jumper sits
+    int phases() const { return board == 1 ? 1 : 3; }
     // Mains
     double volts[3] = { 230, 230, 230 };
     double hz = 50;
@@ -35,6 +39,7 @@ struct Plant {
     double t = 0;
     double i[3] = { 0, 0, 0 };
     double speed = 0;                   // 0..1
+    double torque = 0;                  // single phase, averaged
     bool triac_on[3] = { false, false, false };
     double relay_t = 0;                 // time since the coil and the contact disagree
     bool relay_closed = false;
@@ -54,4 +59,4 @@ struct Plant {
     void step_50us();                   // one ADC period: physics, then the C3's interrupt
 };
 extern Plant plant;
-void plant_reset();                     // new plant and a C3 fresh from power-on
+void plant_reset(const Plant &p = Plant{});     // new plant and a C3 fresh from power-on

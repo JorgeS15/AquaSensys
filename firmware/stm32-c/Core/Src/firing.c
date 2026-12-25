@@ -1,10 +1,15 @@
 #include "firing.h"
 #include "power_meas.h"
 
-uint8_t firing_gates(gate_mode_t mode, uint16_t theta, uint16_t firing_angle, bool reversed)
+uint8_t firing_gates(gate_mode_t mode, uint8_t phases, uint16_t theta, uint16_t firing_angle, bool reversed)
 {
-    if (mode == GATES_FULL) return 7;
     if (mode == GATES_OFF) return 0;
+    if (phases == 1) {
+        uint16_t half = theta & 0x7FFFu;
+        if (mode == GATES_FULL) return 1;
+        return mode == GATES_PHASE && half >= firing_angle && half < PM_DEG(170);
+    }
+    if (mode == GATES_FULL) return 7;
 
     uint32_t end = (uint32_t)firing_angle + PM_DEG(70);
     if (end < PM_DEG(150)) end = PM_DEG(150);

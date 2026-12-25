@@ -1,6 +1,6 @@
 /*
  * AquaSensys v4: serial link between the Monitor Board (ESP32) and the
- * Control Board C3 (STM32G031). Shared by both firmwares and the host tests.
+ * Control Board, C1 or C3 (STM32G031). Shared by both firmwares and the host tests.
  *
  * Frame, little-endian, 115200 8N1:
  *   A5 5A | version | type | length | seq(2) | session(4) | payload | crc(2)
@@ -11,6 +11,10 @@
  *    other message from another session, except STOP_NOW, which it always obeys.
  *  - Neither side ever stores a START. It carries a number that must grow
  *    within the session, so a repeated or late one cannot start the motor.
+ *  - One firmware runs on the C1 and on the C3. A jumper tells it which board it
+ *    is on, INFO carries the answer, and both ends hold the parameters to that
+ *    board's limits. In here and in the code, "the C3" is the Control Board,
+ *    whichever it is, unless the C1 is named too.
  *  - Silence longer than AQS_LINK_TIMEOUT_MS stops the motor on both sides.
  */
 #ifndef AQS_LINK_H
@@ -94,7 +98,7 @@ enum {
 enum {
     AQS_FLAG_ENABLE     = 1u << 0,  /* the ENABLE line reads high at the C3 */
     AQS_FLAG_PARAMS     = 1u << 1,  /* parameters received in this session */
-    AQS_FLAG_MAINS_OK   = 1u << 2,  /* three phases present, locked, in the right order */
+    AQS_FLAG_MAINS_OK   = 1u << 2,  /* all phases present, locked, in the right order */
     AQS_FLAG_REVERSED   = 1u << 3,  /* phase order is L1-L3-L2 */
     AQS_FLAG_BYPASS     = 1u << 4,  /* relays commanded; there is no contact feedback */
     AQS_FLAG_GATES      = 1u << 5,  /* triacs commanded */
@@ -114,8 +118,8 @@ typedef struct {
     uint16_t min_current_cA;        /* below this a phase carries no current */
     uint16_t voltage_min_V;         /* phase to neutral */
     uint16_t voltage_max_V;
-    uint16_t sensor_mV_per_A_x100;  /* ACS725: 6600 for the 20AB, 4400 for the 30AB */
-    uint16_t sensor_range_cA;       /* sensor limit, peak: 2000 or 3000 */
+    uint16_t sensor_mV_per_A_x100;  /* at the ADC, must be one of the board's own (aqs_board_t) */
+    uint16_t sensor_range_cA;       /* sensor limit, peak */
     uint16_t voltage_gain_permille; /* 1000 = nominal ZMPT101K + 750 ohm */
     int16_t  phase_shift_cdeg;      /* lag of the voltage sensing chain, 0.01 deg */
 } aqs_params_t;
@@ -123,11 +127,22 @@ typedef struct {
 
 typedef struct {
     uint8_t  fw_major, fw_minor, fw_patch;
-    uint8_t  board;                 /* AQS_BOARD_C3 */
+    uint8_t  board;                 /* AQS_BOARD_..., from the jumper */
     uint32_t reset_flags;           /* RCC_CSR reset bits */
 } aqs_info_t;
 #define AQS_INFO_SIZE 8u
-#define AQS_BOARD_C3  3u
+#define AQS_BOARD_UNKNOWN 0u        /* no jumper, or one that does not fit the board */
+#define AQS_BOARD_C1      1u        /* single phase, 16 A */
+#define AQS_BOARD_C3      3u        /* three phases, 5 A */
+
+/* What differs between the boards */
+typedef struct {
+    uint8_t  id;
+    uint8_t  phases;
+    uint16_t motor_min_cA, motor_max_cA;
+    uint16_t min_current_cA;        /* smallest current told apart from noise */
+    struct { uint16_t mV_per_A_x100, range_cA; } sensor[2];     /* the parts that may be fitted */
+} aqs_board_t;
 
 typedef struct {
     uint8_t  state;                 /* aqs_state_t */
@@ -176,8 +191,9 @@ size_t aqs_frame_encode(uint8_t *out, uint8_t type, uint16_t seq, uint32_t sessi
 /* Feeds one byte. Returns true when it completes a valid frame, copied to out. */
 bool aqs_parser_feed(aqs_parser_t *p, uint8_t byte, aqs_frame_t *out);
 
-void aqs_params_default(aqs_params_t *p);
-bool aqs_params_valid(const aqs_params_t *p);
+const aqs_board_t *aqs_board(uint8_t id);       /* NULL when unknown */
+void aqs_params_default(aqs_params_t *p, uint8_t board);
+bool aqs_params_valid(const aqs_params_t *p, uint8_t board);
 
 uint8_t aqs_params_pack(const aqs_params_t *p, uint8_t *b);
 bool    aqs_params_unpack(aqs_params_t *p, const uint8_t *b, uint8_t len);

@@ -1,7 +1,7 @@
 name: Build v4 firmware
 
-# The v4 firmware (firmware/): host tests, then the C3 (STM32), then the Monitor
-# Board (ESP32) with the C3 image inside. Compiles only: it publishes no release,
+# The v4 firmware (firmware/): host tests, then the Control Boards (STM32), then the Monitor
+# Board (ESP32) with their image inside. Compiles only: it publishes no release,
 # because units on v3 follow the repository's "latest" release.
 on:
   push:
@@ -34,17 +34,17 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build
       - name: Build
-        working-directory: firmware/stm32-c3
+        working-directory: firmware/stm32-c
         run: cmake --preset release && cmake --build --preset release
       - name: Check the image header
-        # The ESP32 looks for it there before it writes the image to a C3
-        run: test "$(dd if=firmware/stm32-c3/build/aquasensys-c3.bin bs=1 skip=192 count=4 status=none)" = AQC3
+        # The ESP32 looks for it there before it writes the image
+        run: test "$(dd if=firmware/stm32-c/build/aquasensys-c.bin bs=1 skip=192 count=4 status=none)" = AQCB
       - uses: actions/upload-artifact@v4
         with:
-          name: aquasensys-c3
+          name: aquasensys-c
           path: |
-            firmware/stm32-c3/build/aquasensys-c3.bin
-            firmware/stm32-c3/build/aquasensys-c3
+            firmware/stm32-c/build/aquasensys-c.bin
+            firmware/stm32-c/build/aquasensys-c
           if-no-files-found: error
 
   monitor-board:
@@ -58,8 +58,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: aquasensys-c3
-          path: firmware/stm32-c3/build
+          name: aquasensys-c
+          path: firmware/stm32-c/build
       - name: Build
         working-directory: firmware/esp32-m
         run: |

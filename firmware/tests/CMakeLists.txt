@@ -11,7 +11,7 @@ endif()
 add_compile_options(-Wall -Wextra -fsanitize=undefined,address -fno-sanitize-recover=all)
 add_link_options(-fsanitize=undefined,address)
 
-set(C3 ../stm32-c3/Core)
+set(C3 ../stm32-c/Core)
 set(LOGIC ../esp32-m/components/pump_logic)
 add_executable(tests test_main.cpp plant.cpp
   ${C3}/Src/app.c ${C3}/Src/power_meas.c ${C3}/Src/firing.c ${C3}/Src/soft_starter.c ${C3}/Src/link_slave.c

@@ -56,7 +56,7 @@ static string norm_id(const string &raw)
     return out;
 }
 
-string config_merge(Config &target, JsonVariantConst d, bool from_web)
+string config_merge(Config &target, JsonVariantConst d, bool from_web, uint8_t board)
 {
     if (!d.is<JsonObjectConst>()) return "not a JSON object";
     Config c = target;
@@ -140,8 +140,9 @@ string config_merge(Config &target, JsonVariantConst d, bool from_web)
         return "min_pressure must be at least 1 bar, and max_pressure at least 0.2 bar above it and within the sensor's range";
     for (float v : { c.pressure_offset, c.pressure_in_offset, c.pressure_out_offset, c.temp_offset })
         if (!std::isfinite(v) || fabsf(v) > 20) return "an offset is out of range";
-    if (!(c.motor_rated_current >= 0.3f && c.motor_rated_current <= 5.0f))
-        return "motor_rated_current must be between 0.3 and 5 A per phase";
+    if (!(c.motor_rated_current >= 0.3f && c.motor_rated_current <= 16.0f) ||
+        (board == AQS_BOARD_C3 && c.motor_rated_current > 5.0f) || (board == AQS_BOARD_C1 && c.motor_rated_current < 1.0f))
+        return "motor_rated_current must be 0.3 to 5 A per phase on a C3, 1 to 16 A on a C1";
     if (!(c.ramp_time_s >= 0.2f && c.ramp_time_s <= 10) || !(c.ramp_max_s >= c.ramp_time_s + 0.5f && c.ramp_max_s <= 15))
         return "ramp_time_s must be 0.2 to 10 s, and ramp_max_s at least 0.5 s longer, up to 15 s";
     if (!(c.ramp_current_limit >= 0 && c.ramp_current_limit <= 50) || !(c.voltage_gain >= 0.7f && c.voltage_gain <= 1.3f) ||
@@ -150,8 +151,12 @@ string config_merge(Config &target, JsonVariantConst d, bool from_web)
     if (c.ramp_start_angle < 60 || c.ramp_start_angle > 140 || c.overload_class_s < 1 || c.overload_class_s > 20 ||
         c.max_phase_imbalance_pct < 0 || c.max_phase_imbalance_pct > 100 || c.voltage_min < 90 || c.voltage_max > 280)
         return "ramp_start_angle, overload_class_s, max_phase_imbalance_pct or a voltage limit is out of range";
-    const aqs_params_t p = config_motor_params(c);
-    if (!aqs_params_valid(&p)) return "the motor settings don't fit together";
+    const auto fits = [&](uint8_t b) {
+        const aqs_params_t p = config_motor_params(c, b);
+        return aqs_params_valid(&p, b);
+    };
+    if (aqs_board(board) ? !fits(board) : !fits(AQS_BOARD_C3) && !fits(AQS_BOARD_C1))
+        return "the motor settings don't fit together";
 
     target = c;
     return "";
@@ -246,30 +251,37 @@ string config_device_id(const Config &c)
 {
     return !c.device_id.empty() ? c.device_id : config_is_controller(c) ? "aquasensys" : "aquasensys-m";
 }
-string config_device_name(const Config &c)
+const char *config_board_name(uint8_t board)
 {
-    return !c.device_name.empty() ? c.device_name : config_is_controller(c) ? "AquaSensys C3" : "AquaSensys M";
+    return board == AQS_BOARD_C1 ? "C1" : board == AQS_BOARD_C3 ? "C3" : "C";
+}
+string config_device_name(const Config &c, uint8_t board)
+{
+    return !c.device_name.empty() ? c.device_name : string("AquaSensys ") + (config_is_controller(c) ? config_board_name(board) : "M");
 }
 
-aqs_params_t config_motor_params(const Config &c)
+aqs_params_t config_motor_params(const Config &c, uint8_t board)
 {
     aqs_params_t p;
-    aqs_params_default(&p);
+    aqs_params_default(&p, board);      // the C1's only current sensor among them
+    const bool c1 = board == AQS_BOARD_C1;
     p.ramp_time_ms = (uint16_t)lroundf(c.ramp_time_s * 1000);
     p.ramp_max_ms = (uint16_t)lroundf(c.ramp_max_s * 1000);
     p.start_angle_deg = (uint8_t)c.ramp_start_angle;
-    p.phase_order = c.phase_order == "L1L2L3" ? 1 : c.phase_order == "L1L3L2" ? 2 : 0;
+    p.phase_order = c1 ? 0 : c.phase_order == "L1L2L3" ? 1 : c.phase_order == "L1L3L2" ? 2 : 0;
     p.motor_current_cA = (uint16_t)lroundf(c.motor_rated_current * 100);
     p.ramp_limit_cA = (uint16_t)lroundf((c.ramp_current_limit > 0 ? c.ramp_current_limit : 2.5f * c.motor_rated_current) * 100);
     p.overload_class_s = (uint8_t)c.overload_class_s;
     p.imbalance_pct = (uint8_t)c.max_phase_imbalance_pct;
-    // A phase carries current from 15 % of the rated one, 0.15 A at least
-    p.min_current_cA = std::max<uint16_t>(15, p.motor_current_cA * 15 / 100);
+    // A phase carries current from 15 % of the rated one, and at least what
+    // stands out from the noise: 0.15 A, 0.4 A on the C1's larger sensor
+    p.min_current_cA = std::max<uint16_t>(c1 ? 40 : 15, p.motor_current_cA * 15 / 100);
     p.voltage_min_V = (uint16_t)c.voltage_min;
     p.voltage_max_V = (uint16_t)c.voltage_max;
-    const bool big = c.current_sensor == "acs725_30a";
-    p.sensor_mV_per_A_x100 = big ? 4400 : 6600;
-    p.sensor_range_cA = big ? 3000 : 2000;
+    if (!c1 && c.current_sensor == "acs725_30a") {
+        p.sensor_mV_per_A_x100 = 4400;
+        p.sensor_range_cA = 3000;
+    }
     p.voltage_gain_permille = (uint16_t)lroundf(c.voltage_gain * 1000);
     p.phase_shift_cdeg = (int16_t)lroundf(c.phase_shift_deg * 100);
     return p;
